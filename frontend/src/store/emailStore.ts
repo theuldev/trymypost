@@ -1,4 +1,4 @@
-import { create } from 'zustand'
+import { createScopedStore } from './scope'
 import type { EmailGenerationResult } from '../types'
 
 interface EmailGenerationState {
@@ -16,7 +16,7 @@ interface EmailGenerationState {
   setDraftDescription: (desc: string) => void
 }
 
-export const useEmailGenerationStore = create<EmailGenerationState>((set) => ({
+export const useEmailGenerationStore = createScopedStore<EmailGenerationState>((set) => ({
   currentTaskId: null,
   currentStep: '',
   progress: 0,

@@ -1,8 +1,9 @@
-import { Copy, Check } from "lucide-react"
+import { Copy, Check } from "@/components/ui/icons"
 import { useState } from "react"
 import { Button } from "@/components/ui/Button"
 import { useTranslation } from "@/i18n"
 import { useUIStore } from "@/store"
+import { copyText } from "@/platform/native"
 
 interface CopyButtonProps {
   textToCopy: string
@@ -19,7 +20,7 @@ export function CopyButton({ textToCopy, label, icon, onSuccess, showLabel = tru
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(textToCopy)
+      await copyText(textToCopy)
       setCopied(true)
       addToast({ type: 'success', message: t('emailGeneration.results.copied') })
       onSuccess?.()

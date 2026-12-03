@@ -1,10 +1,10 @@
 import { cn } from '@/utils/cn'
-import type { LucideIcon } from 'lucide-react'
+import type { IconComponent } from "@/components/ui/icons"
 
 export interface SegmentedOption<T extends string> {
   value: T
   label: string
-  icon?: LucideIcon
+  icon?: IconComponent
 }
 
 export interface SegmentedControlProps<T extends string> {
@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       className={cn(
-        'flex w-fit items-center gap-1 rounded-md bg-surface-100 p-1 dark:bg-surface-800',
+        'flex w-fit items-center gap-1 rounded-full bg-surface-100 p-1 dark:bg-elevated',
         className,
       )}
       role="tablist"
@@ -39,10 +39,10 @@ export function SegmentedControl<T extends string>({
             aria-selected={active}
             onClick={() => onChange(optionValue)}
             className={cn(
-              'flex items-center gap-1.5 rounded px-3 py-1 text-[11px] font-medium transition-colors',
+              'flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600',
               active
-                ? 'bg-white text-surface-900 shadow-sm dark:bg-surface-700 dark:text-surface-50'
-                : 'text-surface-500 hover:text-surface-700 dark:hover:text-surface-300',
+                ? 'bg-white text-surface-900 shadow-sm dark:bg-selected dark:text-ink-primary'
+                : 'text-surface-500 hover:text-surface-700 dark:text-ink-secondary dark:hover:bg-surface-hover dark:hover:text-ink-primary',
             )}
           >
             {Icon && <Icon className="h-3.5 w-3.5" />}

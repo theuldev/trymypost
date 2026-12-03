@@ -1,14 +1,16 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AppRoutes } from "./routes";
+import { useTranslation } from '@/i18n';
 import { useUIStore } from "@/store";
 import { settingsApi } from "@/services/posts";
 import { ToastContainer } from "@/components/ui/Toast";
+import { applyTheme } from "@/platform/theme";
 
-export function App() {
-  const { darkMode, toasts, removeToast, setAppLanguage } = useUIStore();
+const TabbedWorkspace = lazy(() => import('@/features/workspace/TabbedWorkspace').then(module => ({ default: module.TabbedWorkspace })));
 
-  // Sincroniza o idioma salvo no servidor com a interface em qualquer tela
+function ApplicationRoutes() {
+  const { t } = useTranslation();
+  const { setAppLanguage } = useUIStore();
   const { data: settings } = useQuery({
     queryKey: ["settings"],
     queryFn: () => settingsApi.get(),
@@ -21,17 +23,23 @@ export function App() {
     }
   }, [settings, setAppLanguage]);
 
+  return <Suspense fallback={<div role="status" className="flex h-screen items-center justify-center bg-app text-sm text-surface-500">{t('layout.loadingPage')}</div>}><TabbedWorkspace /></Suspense>;
+}
+
+export function App() {
+  const { darkMode, toasts, removeToast, appLanguage } = useUIStore();
+
   useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
+    applyTheme(document.documentElement, darkMode);
   }, [darkMode]);
+
+  useEffect(() => {
+    document.documentElement.lang = appLanguage;
+  }, [appLanguage]);
 
   return (
     <>
-      <AppRoutes />
+      <ApplicationRoutes />
       <ToastContainer toasts={toasts} onRemove={removeToast} />
     </>
   );

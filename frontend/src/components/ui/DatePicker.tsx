@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Calendar, ChevronLeft, ChevronRight, X } from "@/components/ui/icons";
 import { cn } from "@/utils/cn";
 import { useUIStore } from "@/store";
 import { Label } from "./Input";
@@ -61,6 +61,11 @@ export function DatePicker({
 
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const generatedId = useId().replaceAll(':', '');
+  const triggerId = `date-picker-trigger-${generatedId}`;
+  const labelId = `date-picker-label-${generatedId}`;
+  const calendarId = `date-picker-calendar-${generatedId}`;
 
   const start = parseISODate(startDate);
   const end = parseISODate(endDate);
@@ -84,6 +89,18 @@ export function DatePicker({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen]);
 
   const days = useMemo(() => {
     const firstDay = new Date(viewYear, viewMonth, 1).getDay();
@@ -155,16 +172,22 @@ export function DatePicker({
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
-      {label && <Label className="mb-1 text-xs">{label}</Label>}
+      {label && <Label id={labelId} htmlFor={triggerId} className="mb-1 text-[12px]">{label}</Label>}
 
       <button
+        ref={triggerRef}
+        id={triggerId}
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
+        aria-labelledby={label ? labelId : undefined}
+        aria-haspopup="dialog"
+        aria-controls={calendarId}
+        aria-expanded={isOpen}
         className={cn(
-          "flex w-full items-center gap-2 rounded-md border bg-white px-3 py-1.5 text-left text-xs transition-colors min-h-8",
-          "border-surface-200 dark:border-surface-800 dark:bg-surface-900",
-          "hover:border-surface-300 dark:hover:border-surface-600",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/30"
+          "flex w-full items-center gap-2 rounded-lg border bg-white px-3 py-1.5 text-left text-[13px] transition-colors min-h-8",
+          "border-surface-200 dark:border-border-subtle dark:bg-elevated",
+          "hover:border-surface-300 dark:hover:border-border-hover",
+          "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/50"
         )}
       >
         <Calendar className="h-3.5 w-3.5 shrink-0 text-surface-400" />
@@ -172,7 +195,7 @@ export function DatePicker({
           className={cn(
             "flex-1 truncate",
             start
-              ? "text-surface-800 dark:text-surface-200"
+              ? "text-surface-800 dark:text-ink-primary"
               : "text-surface-400"
           )}
         >
@@ -190,24 +213,30 @@ export function DatePicker({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-1 w-64 rounded-lg border border-surface-200 bg-white p-3 shadow-lg dark:border-surface-700 dark:bg-surface-900">
+        <div
+          id={calendarId}
+          role="dialog"
+          aria-label={label ?? (locale === "pt-BR" ? "Selecionar intervalo de datas" : "Select date range")}
+          tabIndex={-1}
+          className="absolute right-0 z-50 mt-1 w-64 rounded-xl border border-surface-200 bg-white p-3 shadow-md dark:border-border-subtle dark:bg-elevated"
+        >
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
               onClick={prevMonth}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-surface-500 hover:bg-surface-100 dark:text-surface-400 dark:hover:bg-surface-800"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-surface-500 transition-colors hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
 
-            <span className="text-xs font-medium text-surface-900 dark:text-surface-50">
+            <span className="text-xs font-medium text-surface-900 dark:text-ink-primary">
               {MONTHS[locale][viewMonth]} {viewYear}
             </span>
 
             <button
               type="button"
               onClick={nextMonth}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-surface-500 hover:bg-surface-100 dark:text-surface-400 dark:hover:bg-surface-800"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-surface-500 transition-colors hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -244,8 +273,8 @@ export function DatePicker({
                     isStart || isEnd
                       ? "bg-primary-600 font-medium text-white"
                       : inRange
-                        ? "bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
-                        : "text-surface-700 hover:bg-surface-100 dark:text-surface-300 dark:hover:bg-surface-800",
+                        ? "bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100"
+                        : "text-surface-700 hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover",
                     isToday && !isStart && !isEnd && !inRange &&
                       "ring-1 ring-primary-500/50"
                   )}
@@ -260,7 +289,7 @@ export function DatePicker({
             <button
               type="button"
               onClick={clear}
-              className="mt-2 w-full rounded-md py-1 text-[11px] font-medium text-surface-500 hover:bg-surface-100 dark:text-surface-400 dark:hover:bg-surface-800"
+              className="mt-2 w-full rounded-full py-1 text-[11px] font-medium text-surface-500 transition-colors hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover"
             >
               {locale === "pt-BR" ? "Limpar filtro" : "Clear filter"}
             </button>

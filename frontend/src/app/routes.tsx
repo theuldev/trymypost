@@ -1,21 +1,75 @@
+import { lazy } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AppLayout } from "@/layouts/AppLayout";
-import { PlaygroundPage } from "@/features/playground/pages/PlaygroundPage";
-import { PlaygroundResultsPage } from "@/features/playground/pages/PlaygroundResultsPage";
-import { HistoryPage } from "@/features/history/pages/HistoryPage";
-import { PostDetailsPage } from "@/features/history/pages/PostDetailsPage";
-import { TopicsPage } from "@/features/topics/pages/TopicsPage";
-import { TopicsResultsPage } from "@/features/topics/pages/TopicsResultsPage";
-import { CodeImagePage } from "@/features/code-image/pages/CodeImagePage";
-import { EditorPage } from "@/features/editor/pages/EditorPage";
-import { CalendarPage } from "@/features/calendar/pages/CalendarPage";
-import { StoragePage } from "@/features/storage/pages/StoragePage";
-import { EmailGenerationPage } from "@/features/email-generation/pages/EmailGenerationPage";
-import { EmailGenerationResultsPage } from "@/features/email-generation/pages/EmailGenerationResultsPage";
-import { EmailGenerationDetailPage } from "@/features/email-generation/pages/EmailGenerationDetailPage";
-import { EmailHistoryPage } from "@/features/email-generation/pages/EmailHistoryPage";
-import { AuditPage } from "@/features/audit/pages/AuditPage";
-import { SettingsPage } from "@/features/settings/pages/SettingsPage";
+import { useUIStore } from '@/store';
+import { GenerationOutlet } from '@/layouts/GenerationOutlet';
+import { useWorkspaceTab } from '@/features/workspace/WorkspaceContext';
+
+const BusinessHomePage = lazy(() => import('@/features/business/BusinessHomePage').then((m) => ({ default: m.BusinessHomePage })));
+const CompanyProfilePage = lazy(() => import('@/features/business/CompanyProfilePage').then((m) => ({ default: m.CompanyProfilePage })));
+const VideoUploadPage = lazy(() => import('@/features/business/VideoUploadPage').then((m) => ({ default: m.VideoUploadPage })));
+const VideoKitPage = lazy(() => import('@/features/business/VideoKitPage').then((m) => ({ default: m.VideoKitPage })));
+
+const PlaygroundPage = lazy(() =>
+  import("@/features/playground/pages/PlaygroundPage").then((module) => ({ default: module.PlaygroundPage })),
+);
+const PlaygroundResultsPage = lazy(() =>
+  import("@/features/playground/pages/PlaygroundResultsPage").then((module) => ({ default: module.PlaygroundResultsPage })),
+);
+const HistoryPage = lazy(() =>
+  import("@/features/history/pages/HistoryPage").then((module) => ({ default: module.HistoryPage })),
+);
+const PostDetailsPage = lazy(() =>
+  import("@/features/history/pages/PostDetailsPage").then((module) => ({ default: module.PostDetailsPage })),
+);
+const TopicsPage = lazy(() =>
+  import("@/features/topics/pages/TopicsPage").then((module) => ({ default: module.TopicsPage })),
+);
+const TopicsResultsPage = lazy(() =>
+  import("@/features/topics/pages/TopicsResultsPage").then((module) => ({ default: module.TopicsResultsPage })),
+);
+const CodeImagePage = lazy(() =>
+  import("@/features/code-image/pages/CodeImagePage").then((module) => ({ default: module.CodeImagePage })),
+);
+const CalendarPage = lazy(() =>
+  import("@/features/calendar/pages/CalendarPage").then((module) => ({ default: module.CalendarPage })),
+);
+const StoragePage = lazy(() =>
+  import("@/features/storage/pages/StoragePage").then((module) => ({ default: module.StoragePage })),
+);
+const EmailGenerationPage = lazy(() =>
+  import("@/features/email-generation/pages/EmailGenerationPage").then((module) => ({ default: module.EmailGenerationPage })),
+);
+const EmailGenerationResultsPage = lazy(() =>
+  import("@/features/email-generation/pages/EmailGenerationResultsPage").then((module) => ({ default: module.EmailGenerationResultsPage })),
+);
+const EmailGenerationDetailPage = lazy(() =>
+  import("@/features/email-generation/pages/EmailGenerationDetailPage").then((module) => ({ default: module.EmailGenerationDetailPage })),
+);
+const EmailHistoryPage = lazy(() =>
+  import("@/features/email-generation/pages/EmailHistoryPage").then((module) => ({ default: module.EmailHistoryPage })),
+);
+const JobAnalysisPage = lazy(() =>
+  import("@/features/job-analysis/pages/JobAnalysisPage").then((module) => ({ default: module.JobAnalysisPage })),
+);
+const ResumeEvaluationPage = lazy(() =>
+  import("@/features/resume-evaluation/pages/ResumeEvaluationPage").then((module) => ({ default: module.ResumeEvaluationPage })),
+);
+const JobAnalysisResultsPage = lazy(() =>
+  import("@/features/job-analysis/pages/JobAnalysisResultsPage").then((module) => ({ default: module.JobAnalysisResultsPage })),
+);
+const JobAnalysisHistoryPage = lazy(() =>
+  import("@/features/job-analysis/pages/JobAnalysisHistoryPage").then((module) => ({ default: module.JobAnalysisHistoryPage })),
+);
+const JobAnalysisDetailPage = lazy(() =>
+  import("@/features/job-analysis/pages/JobAnalysisDetailPage").then((module) => ({ default: module.JobAnalysisDetailPage })),
+);
+const AuditPage = lazy(() =>
+  import("@/features/audit/pages/AuditPage").then((module) => ({ default: module.AuditPage })),
+);
+const SettingsPage = lazy(() =>
+  import("@/features/settings/pages/SettingsPage").then((module) => ({ default: module.SettingsPage })),
+);
 
 // Redireciona rotas antigas (com :id) para a nova estrutura
 function LegacyEmailDetailRedirect() {
@@ -30,15 +84,20 @@ function LegacyPostRedirect() {
 
 function LegacyEditorRedirect() {
   const { id } = useParams<{ id: string }>();
-  return <Navigate to={`/tools/editor/${id}`} replace />;
+  return <Navigate to={`/history/posts/${id}`} replace />;
 }
 
-export function AppRoutes() {
+export function AppRoutes({ withLayout = true }: { withLayout?: boolean }) {
   return (
     <Routes>
-      <Route element={<AppLayout />}>
+      <Route element={withLayout ? <AppLayout /> : <GenerationOutlet />}>
         {/* Dashboard */}
-        <Route path="/" element={<PlaygroundPage />} />
+        <Route path="/" element={<ModeEntry />} />
+        <Route path="/business" element={<BusinessHomePage />} />
+        <Route path="/business/company-profile" element={<CompanyProfilePage />} />
+        <Route path="/business/create" element={<VideoUploadPage />} />
+        <Route path="/business/history" element={<BusinessHomePage history />} />
+        <Route path="/business/kits/:id" element={<VideoKitPage />} />
         <Route path="/playground" element={<PlaygroundPage />} />
         <Route path="/playground/results" element={<PlaygroundResultsPage />} />
 
@@ -59,10 +118,17 @@ export function AppRoutes() {
         <Route path="/emails/history" element={<EmailHistoryPage />} />
         <Route path="/emails/history/:id" element={<EmailGenerationDetailPage />} />
 
+        {/* Job Analysis */}
+        <Route path="/job-analysis" element={<JobAnalysisPage />} />
+        <Route path="/resume-evaluation" element={<ResumeEvaluationPage />} />
+        <Route path="/job-analysis/results" element={<JobAnalysisResultsPage />} />
+        <Route path="/job-analysis/history" element={<JobAnalysisHistoryPage />} />
+        <Route path="/job-analysis/history/:id" element={<JobAnalysisDetailPage />} />
+
         {/* Tools */}
         <Route path="/tools/code-image" element={<CodeImagePage />} />
-        <Route path="/tools/editor" element={<EditorPage />} />
-        <Route path="/tools/editor/:id" element={<EditorPage />} />
+        <Route path="/tools/editor" element={<Navigate to="/history" replace />} />
+        <Route path="/tools/editor/:id" element={<LegacyEditorRedirect />} />
 
         {/* Storage */}
         <Route path="/storage" element={<StoragePage />} />
@@ -72,6 +138,7 @@ export function AppRoutes() {
 
         {/* Settings */}
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/settings/:section" element={<SettingsPage />} />
 
         {/* Legacy redirects: URLs antigas → nova estrutura */}
         <Route path="/email-generation" element={<Navigate to="/emails" replace />} />
@@ -88,4 +155,10 @@ export function AppRoutes() {
       </Route>
     </Routes>
   );
+}
+
+function ModeEntry() {
+  const mode = useUIStore((state) => state.appMode);
+  const tab = useWorkspaceTab();
+  return <Navigate to={(tab?.mode ?? mode) === 'business' ? '/business' : '/playground'} replace />;
 }

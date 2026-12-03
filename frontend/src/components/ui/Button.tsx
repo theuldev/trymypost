@@ -1,4 +1,4 @@
-import { forwardRef, ButtonHTMLAttributes } from 'react'
+import { forwardRef, type ButtonHTMLAttributes } from 'react'
 import { cn } from '@/utils/cn'
 
 export interface ButtonProps
@@ -31,13 +31,13 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       'inline-flex items-center justify-center',
       'gap-1.5',
       'font-medium',
-      'rounded-md',
+      'rounded-full',
       'whitespace-nowrap',
-      'transition-colors duration-150',
+      'transition-[background-color,border-color,color,box-shadow] duration-150',
       'focus:outline-none',
       'focus-visible:ring-2',
-      'focus-visible:ring-primary-500/30',
-      'focus-visible:ring-offset-1',
+      'focus-visible:ring-primary-600',
+      'focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-route',
       'disabled:pointer-events-none',
       'disabled:opacity-50',
       fullWidth && 'w-full'
@@ -45,21 +45,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variantClasses = {
       primary: cn(
-        'bg-primary-600 text-white',
+        'bg-primary-600 text-[rgb(var(--text-on-action))]',
         'hover:bg-primary-700',
         'active:bg-primary-800'
       ),
 
       secondary: cn(
         'border border-surface-200',
-        'bg-white text-surface-700',
+        'bg-route text-surface-700',
         'hover:bg-surface-50',
         'active:bg-surface-100',
-        'dark:border-surface-700',
-        'dark:bg-surface-900',
-        'dark:text-surface-200',
-        'dark:hover:bg-surface-800',
-        'dark:active:bg-surface-700'
+        'dark:border-border-subtle',
+        'dark:bg-elevated',
+        'dark:text-ink-primary',
+        'dark:hover:bg-surface-hover',
+        'dark:active:bg-pressed'
       ),
 
       ghost: cn(
@@ -68,10 +68,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         'hover:bg-surface-100',
         'hover:text-surface-900',
         'active:bg-surface-200',
-        'dark:text-surface-400',
-        'dark:hover:bg-surface-800',
+        'dark:text-ink-secondary',
+        'dark:hover:bg-surface-hover',
         'dark:hover:text-surface-100',
-        'dark:active:bg-surface-700'
+        'dark:active:bg-pressed'
       ),
 
       danger: cn(
@@ -98,8 +98,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
       lg: cn(
         'min-h-9',
-        'px-4 py-2',
-        'text-sm',
+        'px-3.5 py-2',
+        'text-[13px]',
         'gap-1.5'
       ),
     }
@@ -112,7 +112,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           baseClasses,
           variantClasses[variant],
           sizeClasses[size],
-          className
+          className,
+          'rounded-full'
         )}
         {...props}
       >

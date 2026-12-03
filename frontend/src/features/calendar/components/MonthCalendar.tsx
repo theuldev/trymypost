@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/components/ui/icons";
 import {
   addMonths,
   eachDayOfInterval,
@@ -51,20 +51,20 @@ export function MonthCalendar({ items }: MonthCalendarProps) {
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xs font-semibold capitalize text-surface-800 dark:text-surface-200">
+        <h2 className="text-xs font-semibold capitalize text-surface-800 dark:text-ink-primary">
           {format(currentMonth, "MMMM yyyy", { locale })}
         </h2>
         <div className="flex gap-1">
           <button
             onClick={() => setCurrentMonth((m) => addMonths(m, -1))}
-            className="rounded-md border border-surface-200 p-1 text-surface-500 transition-colors hover:bg-surface-100 dark:border-surface-700 dark:hover:bg-surface-800"
+            className="rounded-md border border-surface-200 p-1 text-surface-500 transition-colors hover:bg-surface-100 dark:border-border-subtle dark:hover:bg-surface-hover"
             aria-label="Previous month"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => setCurrentMonth((m) => addMonths(m, 1))}
-            className="rounded-md border border-surface-200 p-1 text-surface-500 transition-colors hover:bg-surface-100 dark:border-surface-700 dark:hover:bg-surface-800"
+            className="rounded-md border border-surface-200 p-1 text-surface-500 transition-colors hover:bg-surface-100 dark:border-border-subtle dark:hover:bg-surface-hover"
             aria-label="Next month"
           >
             <ChevronRight className="h-3.5 w-3.5" />
@@ -72,11 +72,11 @@ export function MonthCalendar({ items }: MonthCalendarProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-surface-200 bg-surface-200 dark:border-surface-800 dark:bg-surface-800">
+      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-surface-200 bg-surface-200 dark:border-border-subtle dark:bg-surface-800">
         {weekDays.map((d) => (
           <div
             key={d}
-            className="bg-surface-50 py-1 text-center text-[10px] font-medium uppercase text-surface-500 dark:bg-surface-900 dark:text-surface-400"
+            className="bg-surface-50 py-1 text-center text-[10px] font-medium uppercase text-surface-500 dark:bg-surface-900 dark:text-ink-secondary"
           >
             {d}
           </div>
@@ -96,7 +96,7 @@ export function MonthCalendar({ items }: MonthCalendarProps) {
             >
               <span
                 className={cn(
-                  "inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] text-surface-600 dark:text-surface-400",
+                  "inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] text-surface-600 dark:text-ink-secondary",
                   isToday(day) && "bg-primary-500 font-semibold text-white"
                 )}
               >
@@ -108,7 +108,7 @@ export function MonthCalendar({ items }: MonthCalendarProps) {
                   <button
                     key={item.id}
                     onClick={() => navigate(`/history/posts/${item.id}`)}
-                    className="flex w-full items-center gap-1 truncate rounded bg-surface-100 px-1 py-0.5 text-left text-[10px] text-surface-700 transition-colors hover:bg-primary-100 dark:bg-surface-800 dark:text-surface-300 dark:hover:bg-primary-950/40"
+                    className="flex w-full items-center gap-1 truncate rounded bg-surface-100 px-1 py-0.5 text-left text-[10px] text-surface-700 transition-colors hover:bg-primary-100 dark:bg-surface-800 dark:text-ink-secondary dark:hover:bg-primary-950/40"
                     title={item.topic}
                   >
                     <span

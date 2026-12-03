@@ -15,9 +15,10 @@ export interface PlaygroundGenerationResult {
     improvements?: string[]
     suggestions?: string[]
   }
-  visual_suggestion?: any
+  visual_suggestion?: import('@/types').VisualSuggestion
   researched_topics?: string[]
   posts_data?: import('@/types').PostVariation[]
+  image_generation_error?: string | null
 }
 
 export type ResultTab = 'posts' | 'code' | 'hashtags' | 'hooks' | 'review' | 'visual'

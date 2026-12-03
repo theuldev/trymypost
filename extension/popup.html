@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TryMyPost Autofill</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="panel">
+      <header class="masthead">
+        <img class="mark" src="assets/icon.svg" width="40" height="40" alt="" />
+        <div>
+          <p class="eyebrow">TryMyPost <span class="product-label">Autofill</span></p>
+          <h1>Preencher candidatura</h1>
+        </div>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Alternar tema">
+          <svg id="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+          <svg id="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20.2 15.4A8.8 8.8 0 0 1 8.6 3.8 8.9 8.9 0 1 0 20.2 15.4Z"/></svg>
+        </button>
+        <button id="close-panel" class="theme-toggle close-panel" type="button" aria-label="Fechar painel (Esc)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+
+      <section class="profile-card" aria-live="polite">
+        <div class="status-line">
+          <span id="profile-dot" class="status-dot" aria-hidden="true"></span>
+          <strong id="profile-title">Verificando perfil</strong>
+        </div>
+        <p id="profile-detail" class="status-detail">Sincronizando com o TryMyPost Desktop.</p>
+        <button id="refresh-profile" class="quiet-button" type="button">Atualizar perfil</button>
+      </section>
+
+      <div class="workspace">
+        <section class="tab-card" aria-live="polite">
+          <div class="tab-heading">
+            <p class="section-label">PÁGINA ATIVA</p>
+            <span id="desktop-connection" class="connection-label">Desktop: verificando</span>
+          </div>
+          <p id="tab-title" class="tab-title">Aguardando o navegador</p>
+          <p id="tab-site" class="tab-site"></p>
+        </section>
+
+        <button id="scan-fields" class="primary-button" type="button" disabled>Identificar campos</button>
+
+        <section id="progress-card" class="progress-card" hidden aria-live="polite">
+          <span class="progress-spinner" aria-hidden="true"></span>
+          <p id="progress-label"></p>
+        </section>
+
+        <section id="result-card" class="result-card" hidden aria-live="polite">
+          <p id="result-title" class="result-title">Resultado</p>
+          <p id="result-detail" class="result-detail"></p>
+          <p id="result-error" class="result-error"></p>
+          <details id="result-diagnostics" class="diagnostics" hidden>
+            <summary>Detalhes técnicos</summary>
+            <p id="result-diagnostic" class="result-diagnostic"></p>
+          </details>
+        </section>
+
+        <section id="review-section" class="review-section" hidden aria-live="polite">
+          <div class="review-heading">
+            <div>
+              <h2>Revise os campos <span id="candidate-count" class="count-badge">0</span></h2>
+            </div>
+          </div>
+          <p class="review-hint">Selecione o que deseja preencher. Você tem o controle.</p>
+          <div class="selection-actions">
+            <button id="select-all" class="text-button" type="button">Selecionar todos</button>
+            <span aria-hidden="true">·</span>
+            <button id="clear-selection" class="text-button" type="button">Limpar seleção</button>
+          </div>
+          <div id="candidate-list" class="candidate-list" role="group" aria-label="Campos encontrados"></div>
+          <details id="suggestions-section" class="suggestions-section">
+            <summary>Ajuda com as perguntas da vaga</summary>
+            <p class="scan-note">Ao gerar sugestões, o texto da vaga e das perguntas será enviado ao provedor de IA configurado. Revise as respostas antes de preencher.</p>
+            <button id="generate-suggestions" class="quiet-button" type="button">Gerar sugestões com IA</button>
+          </details>
+          <p id="scan-note" class="scan-note"></p>
+        </section>
+
+        <section id="empty-state" class="message-card" hidden aria-live="polite">
+          <strong id="empty-title">Nenhum campo compatível encontrado</strong>
+          <p id="empty-detail">Verifique se a página está carregada e se há dados correspondentes no seu perfil.</p>
+        </section>
+
+        <footer class="instructions">
+          <p>Apenas os campos selecionados serão alterados. Confira os dados e o currículo antes de enviar pelo site.</p>
+        </footer>
+      </div>
+      <div id="fill-actions" class="fill-actions" hidden>
+        <p id="selection-summary" class="selection-summary" role="status"></p>
+        <button id="fill-selected" class="primary-button fill-button" type="button" disabled>Selecione os campos</button>
+      </div>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

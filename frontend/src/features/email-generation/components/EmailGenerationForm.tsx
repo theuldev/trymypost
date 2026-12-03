@@ -1,14 +1,19 @@
-import { useState } from "react"
+import { AlertTriangle, Mail } from "@/components/ui/icons"
+import { Button } from "@/components/ui/Button"
 import { Textarea } from "@/components/ui"
 import { useTranslation } from "@/i18n"
+
+const MAX_DESCRIPTION_LENGTH = 10000
+const MIN_DESCRIPTION_LENGTH = 50
 
 interface EmailGenerationFormProps {
   description: string
   onChange: (value: string) => void
-  onSubmit: (e: React.FormEvent) => void
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void
   isSubmitting: boolean
   isGenerating: boolean
   error?: string
+  resumeMissing?: boolean
 }
 
 export function EmailGenerationForm({
@@ -18,54 +23,63 @@ export function EmailGenerationForm({
   isSubmitting,
   isGenerating,
   error,
+  resumeMissing,
 }: EmailGenerationFormProps) {
   const { t } = useTranslation()
-  const [charCount, setCharCount] = useState(description.length)
 
-  const handleTextareaChange = (value: string) => {
-    setCharCount(value.length)
-    onChange(value)
-  }
-
-  const isValid = description.trim().length >= 50
+  const isValid = description.trim().length >= MIN_DESCRIPTION_LENGTH
 
   return (
-    <form onSubmit={onSubmit} className="space-y-6">
-      <div className="space-y-2">
-        <label htmlFor="job-description" className="block text-sm font-medium text-surface-900 dark:text-surface-100">
-          {t('emailGeneration.jobDescriptionLabel')}
-        </label>
+    <form onSubmit={onSubmit} className="space-y-8">
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
+            {t("emailGeneration.jobDescriptionLabel")}
+          </h2>
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
+            {t("emailGeneration.jobDescriptionHint")}
+          </p>
+        </div>
+
         <Textarea
           id="job-description"
           value={description}
-          onChange={handleTextareaChange}
-          placeholder={t('emailGeneration.jobDescriptionPlaceholder')}
-          rows={12}
-          className="font-mono text-sm"
+          onChange={onChange}
+          placeholder={t("emailGeneration.jobDescriptionPlaceholder")}
+          rows={10}
+          maxLength={MAX_DESCRIPTION_LENGTH}
           disabled={isGenerating}
         />
-        <div className="flex items-center justify-between text-xs text-surface-500 dark:text-surface-400">
-          <span>{charCount} / 10000 caracteres</span>
-          {!isValid && description.length > 0 && (
-            <span className="text-amber-500">{t('emailGeneration.minLengthError')}</span>
-          )}
-        </div>
-      </div>
+
+        {!isValid && description.length > 0 && (
+          <p className="text-[11px] text-amber-600 dark:text-amber-400">
+            {t("emailGeneration.minLengthError")}
+          </p>
+        )}
+      </section>
 
       {error && (
-        <div className="p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-md text-sm text-red-600 dark:text-red-400">
-          {error}
+        <div className="rounded-md border border-red-300 bg-red-100 p-3 dark:border-red-700 dark:bg-red-900">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+            <div className="text-xs text-red-900 dark:text-red-300">{error}</div>
+          </div>
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row gap-4 justify-end pt-4 border-t border-surface-200 dark:border-surface-700">
-        <button
+      <div className="flex justify-end border-t border-surface-200 pt-4 dark:border-border-subtle">
+        <Button
           type="submit"
-          disabled={!isValid || isSubmitting || isGenerating}
-          className="w-full sm:w-auto px-6 py-2.5 bg-primary-600 text-white text-sm font-medium rounded-lg hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          loading={isSubmitting || isGenerating}
+          disabled={!isValid || resumeMissing}
+          title={resumeMissing ? t("emailGeneration.resumeRequired") : undefined}
+          leftIcon={<Mail className="h-4 w-4" />}
+          className="w-full sm:w-auto"
         >
-          {isGenerating || isSubmitting ? t('emailGeneration.generating') : t('emailGeneration.generateButton')}
-        </button>
+          {isGenerating || isSubmitting
+            ? t("emailGeneration.generating")
+            : t("emailGeneration.generateButton")}
+        </Button>
       </div>
     </form>
   )

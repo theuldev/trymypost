@@ -1,29 +1,32 @@
+import { forwardRef, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
+  ChevronDown,
   LayoutDashboard,
   Lightbulb,
   History,
   CalendarDays,
   Database,
   Image,
-  Edit3,
   Settings,
-  Moon,
-  ChevronLeft,
   Mail,
   Inbox,
   ClipboardList,
-} from 'lucide-react'
+  Target,
+  FileSearch,
+} from "@/components/ui/icons"
 import { cn } from '@/utils/cn'
-import { useUIStore } from '@/store'
 import { useTranslation } from '@/i18n'
-import { Switch } from '@/components/ui'
+import { Tooltip } from '@/components/ui/Tooltip'
+import { useUIStore } from '@/store'
+import { ModeSwitcher } from '@/features/business/ModeSwitcher'
+import { useWorkspaceTab } from '@/features/workspace/WorkspaceContext'
 
 const navigationSections = [
   {
     key: 'navigation',
     items: [
-      { key: 'playground', href: '/', icon: LayoutDashboard, end: true },
+      { key: 'playground', href: '/playground', icon: LayoutDashboard, end: true },
       { key: 'topics', href: '/topics', icon: Lightbulb },
       { key: 'history', href: '/history', icon: History },
       { key: 'calendar', href: '/calendar', icon: CalendarDays },
@@ -33,155 +36,169 @@ const navigationSections = [
   {
     key: 'email',
     items: [
-      { key: 'emailGeneration', href: '/emails', icon: Mail, end: true  },
+      { key: 'emailGeneration', href: '/emails', icon: Mail, end: true },
       { key: 'emailHistory', href: '/emails/history', icon: Inbox },
     ],
   },
   {
-    key: 'audit',
+    key: 'career',
     items: [
-      { key: 'audit', href: '/audit', icon: ClipboardList },
+      { key: 'jobAnalysis', href: '/job-analysis', icon: Target, end: true },
+      { key: 'resumeEvaluation', href: '/resume-evaluation', icon: FileSearch },
+      { key: 'jobAnalysisHistory', href: '/job-analysis/history', icon: FileSearch },
     ],
+  },
+  {
+    key: 'audit',
+    items: [{ key: 'audit', href: '/audit', icon: ClipboardList }],
   },
   {
     key: 'tools',
     items: [
       { key: 'codeImage', href: '/tools/code-image', icon: Image },
-      { key: 'editor', href: '/tools/editor', icon: Edit3 },
     ],
   },
 ]
 
-interface SidebarProps {
+const businessSections = [{ key: 'business', items: [
+  { key: 'businessHome', href: '/business', icon: LayoutDashboard, end: true },
+  { key: 'businessCreate', href: '/business/create', icon: Image, end: true },
+  { key: 'businessHistory', href: '/business/history', icon: History },
+  { key: 'companyProfile', href: '/business/company-profile', icon: Settings },
+] }]
+
+export interface SidebarProps {
+  variant: 'desktop' | 'drawer'
   isOpen: boolean
-  onToggle: () => void
   onClose: () => void
 }
 
-export function Sidebar({ isOpen, onToggle, onClose }: SidebarProps) {
-  const location = useLocation()
-  const { darkMode, toggleDarkMode } = useUIStore()
+export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
+  { variant, isOpen, onClose },
+  ref,
+) {
   const { t } = useTranslation()
-
-const navigationItemClass = ({ isActive }: { isActive: boolean }) =>
-  cn(
-    'flex items-center gap-2.5 px-3 py-1.5 rounded-md text-xs transition-colors duration-150',
-    isActive
-      ? 'bg-surface-100 dark:bg-surface-800 text-surface-900 dark:text-surface-100 font-medium'
-      : 'text-surface-700 dark:text-surface-300 hover:bg-surface-100/60 dark:hover:bg-surface-800/50 hover:text-surface-900 dark:hover:text-surface-100',
-    !isOpen && 'justify-center px-2'
+  const { pathname } = useLocation()
+  const appMode = useUIStore((state) => state.appMode)
+  const tab = useWorkspaceTab()
+  const sections = pathname.startsWith('/business') || (tab?.mode ?? appMode) === 'business' ? businessSections : navigationSections
+  const isDrawer = variant === 'drawer'
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(
+    () => Object.fromEntries([...navigationSections, ...businessSections].map(({ key }) => [key, true])),
   )
+
+  useEffect(() => {
+    const activeSection = sections.find(({ items }) =>
+      items.some(({ href, end }) => end ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)),
+    )
+
+    if (activeSection) {
+      setExpandedSections((current) => current[activeSection.key]
+        ? current
+        : { ...current, [activeSection.key]: true })
+    }
+  }, [pathname, sections])
+
+  const toggleSection = (key: string) => {
+    setExpandedSections((current) => ({ ...current, [key]: !current[key] }))
+  }
 
   return (
     <aside
-      className={cn(
-        'fixed inset-y-0 left-0 z-50 bg-white dark:bg-surface-900 border-r border-surface-200 dark:border-surface-800 transition-all duration-300 ease-in-out flex flex-col lg:static overflow-hidden select-none',
-        isOpen ? 'w-64 p-4' : 'w-20 p-3'
-      )}
+      ref={ref}
+      id="app-navigation"
+      role={isDrawer ? 'dialog' : 'complementary'}
       aria-label={t('sidebar.mainMenu')}
-    >
-      <div className="flex-1 overflow-y-auto space-y-4">
-        {navigationSections.map((section) => (
-          <div key={section.key}>
-            {isOpen && (
-              <p className="px-3 pb-1.5 text-[11px] font-medium text-surface-400 dark:text-surface-500">
-                {t(`sidebar.${section.key}`)}
-              </p>
-            )}
-
-            <nav className="space-y-0.5">
-             {section.items.map((item) => {
-  const label = t(`sidebar.${item.key}`)
-  const Icon = item.icon
-
-  return (
-    <NavLink
-      key={item.key}
-      to={item.href}
-      end={item.end}
-      onClick={onClose}
-      className={navigationItemClass}
-      title={!isOpen ? label : undefined}
-    >
-      <Icon className="h-4 w-4 flex-shrink-0 text-surface-500 dark:text-surface-400" />
-
-      {isOpen && (
-        <span className="truncate">
-          {label}
-        </span>
+      aria-modal={isDrawer ? true : undefined}
+      className={cn(
+        'app-sidebar flex select-none flex-col',
+        isDrawer
+          ? 'fixed bottom-0 left-0 top-11 z-40 w-72 max-w-[calc(100vw-3rem)] overflow-hidden rounded-r-xl border-r border-surface-200 p-2 shadow-md dark:border-border-subtle'
+          : 'relative h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out',
+        !isDrawer && (isOpen ? 'w-64 p-3' : 'w-16 p-2'),
       )}
-    </NavLink>
-  )
-})}
-            </nav>
-          </div>
-        ))}
-
-        <div>
-          <div
-            className={cn(
-              'flex items-center justify-between px-3 py-1.5 rounded-md text-xs text-surface-700 dark:text-surface-300',
-              !isOpen && 'justify-center px-2'
+    >
+      <div className="flex-1 space-y-3 overflow-y-auto scrollbar-thin">
+        {sections.map((section) => (
+          <section key={section.key} aria-label={t(`sidebar.${section.key}`)}>
+            {(isOpen || isDrawer) && (
+              <button
+                type="button"
+                className="sidebar-group-toggle"
+                aria-expanded={expandedSections[section.key] ?? true}
+                aria-controls={`sidebar-section-${section.key}`}
+                onClick={() => toggleSection(section.key)}
+              >
+                <span>{t(`sidebar.${section.key}`)}</span>
+                <ChevronDown
+                  className={cn(
+                    'h-3.5 w-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+                    !expandedSections[section.key] && '-rotate-90',
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
             )}
-          >
-            <div className="flex items-center gap-2.5">
-              <Moon className="h-4 w-4 flex-shrink-0 text-surface-500 dark:text-surface-400" />
 
-              {isOpen && (
-                <span>{t('sidebar.darkMode')}</span>
-              )}
-            </div>
-
-            {isOpen && (
-              <Switch
-                label=""
-                checked={darkMode}
-                onChange={toggleDarkMode}
-                id="dark-mode-switch"
-              />
-            )}
-          </div>
-        </div>
-
-        <div className="pt-2 border-t border-surface-200 dark:border-surface-800">
-          <nav className="space-y-0.5">
-            <NavLink
-              to="/settings"
-              onClick={onClose}
-              className={navigationItemClass}
-              title={!isOpen ? t('sidebar.settings') : undefined}
+            <div
+              ref={(element) => {
+                if (element) Reflect.set(element, 'inert', Boolean(isOpen || isDrawer) && !expandedSections[section.key])
+              }}
+              id={`sidebar-section-${section.key}`}
+              className="sidebar-section-collapse"
+              data-expanded={expandedSections[section.key] ?? true}
+              aria-hidden={Boolean(isOpen || isDrawer) && !expandedSections[section.key]}
             >
-              <Settings className="h-4 w-4 flex-shrink-0 text-surface-500 dark:text-surface-400" />
+              <div className="sidebar-section-collapse-inner">
+                <nav
+                  aria-label={t(`sidebar.${section.key}`)}
+                  className={cn(
+                    'sidebar-nav-children space-y-0.5',
+                    (isOpen || isDrawer) && 'ml-2 pl-1.5',
+                  )}
+                >
+                  {section.items.map((item) => {
+                    const label = t(`sidebar.${item.key}`)
+                    const Icon = item.icon
 
-              {isOpen && (
-                <span className="truncate">
-                  {t('sidebar.settings')}
-                </span>
-              )}
-            </NavLink>
-          </nav>
-        </div>
+                    return (
+                      <Tooltip key={item.key} content={label} disabled={isOpen || isDrawer}>
+                      <NavLink
+                        to={item.href}
+                        end={item.end}
+                        onClick={isDrawer ? onClose : undefined}
+                        className={cn('sidebar-navigation-link', !isOpen && !isDrawer && 'justify-center px-2')}
+                        aria-label={label}
+                      >
+                          <>
+                            <Icon className="sidebar-nav-icon" aria-hidden="true" />
+                            {(isOpen || isDrawer) && <span className="truncate">{label}</span>}
+                          </>
+                      </NavLink>
+                      </Tooltip>
+                    )
+                  })}
+                </nav>
+              </div>
+            </div>
+          </section>
+        ))}
       </div>
 
-      <button
-        onClick={onToggle}
-        className={cn(
-          'hidden lg:flex items-center justify-center h-6 w-6 rounded-md border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-400 hover:bg-surface-100 dark:hover:bg-surface-700 transition-colors mt-2 self-end',
-          !isOpen && 'self-center'
-        )}
-        aria-label={
-          isOpen
-            ? t('sidebar.collapse')
-            : t('sidebar.expand')
-        }
-      >
-        <ChevronLeft
-          className={cn(
-            'h-3.5 w-3.5 transition-transform duration-200',
-            !isOpen && 'rotate-180'
-          )}
-        />
-      </button>
+      <nav aria-label={t('sidebar.settingsNavigation')} className="sidebar-footer mt-3 space-y-2 shrink-0 border-t border-surface-200 pt-3 dark:border-border-subtle">
+        <ModeSwitcher compact={!isOpen && !isDrawer} onModeChange={isDrawer ? onClose : undefined} />
+        <Tooltip content={t('sidebar.settings')} disabled={isOpen || isDrawer}>
+          <NavLink
+            to="/settings"
+            onClick={isDrawer ? onClose : undefined}
+            className={cn('sidebar-navigation-link', !isOpen && !isDrawer && 'justify-center px-2')}
+            aria-label={t('sidebar.settings')}
+          >
+            <Settings className="sidebar-nav-icon" aria-hidden="true" />
+            {(isOpen || isDrawer) && <><span className="truncate">{t('sidebar.settings')}</span><span className="workspace-edition ml-auto">Desktop</span></>}
+          </NavLink>
+        </Tooltip>
+      </nav>
     </aside>
   )
-}
+})

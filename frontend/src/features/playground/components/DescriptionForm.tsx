@@ -30,6 +30,7 @@ interface DescriptionFormProps {
   updateFormField: UpdateDescriptionField
   isSubmitting: boolean
   isGenerating: boolean
+  hideDescription?: boolean
 }
 
 export function DescriptionForm({
@@ -37,28 +38,29 @@ export function DescriptionForm({
   updateFormField,
   isSubmitting,
   isGenerating,
+  hideDescription = false,
 }: DescriptionFormProps) {
   const { t } = useTranslation()
 
   return (
     <div className="mt-8 space-y-6">
       <section className="space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+        {!hideDescription && <div>
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.descTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.descSubtitle')}
           </p>
-        </div>
+        </div>}
 
-        <Textarea
+        {!hideDescription && <Textarea
           value={formData.description}
           onChange={(value) => updateFormField('description', value)}
           placeholder={t('pg.descPlaceholder')}
           rows={6}
           disabled={isSubmitting || isGenerating}
-        />
+        />}
 
         <Textarea
           label={t('pg.visualBriefLabel')}
@@ -72,10 +74,10 @@ export function DescriptionForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.contentTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.contentSubtitle')}
           </p>
         </div>
@@ -117,16 +119,16 @@ export function DescriptionForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.optionsTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.optionsSubtitle')}
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-surface-200 dark:border-surface-800">
-          <div className="divide-y divide-surface-200 dark:divide-surface-800">
+        <div className="overflow-hidden rounded-lg border border-surface-200 dark:border-border-subtle">
+          <div className="divide-y divide-surface-200 dark:divide-border-subtle">
             <div className="px-4 py-3">
               <Switch
                 checked={formData.include_code}

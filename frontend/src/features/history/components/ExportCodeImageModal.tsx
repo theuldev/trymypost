@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Download, Loader2, Palette, Check } from "lucide-react";
+import { Download, Loader2, Palette, Check } from "@/components/ui/icons";
 import html2canvas from "html2canvas";
+import { saveBlob } from "@/platform/native";
 import { Button } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/utils/cn";
@@ -21,7 +22,7 @@ interface ExportCodeImageModalProps {
 const DEFAULT_STYLE = {
   theme: "vs2022-blue",
   syntaxTheme: DEFAULT_SYNTAX_THEME,
-  fontFamily: FONT_FAMILIES[0].value,
+  fontFamily: FONT_FAMILIES[0]?.value ?? "Consolas",
   fontSize: "14px",
   padding: "36px",
   windowStyle: "mac",
@@ -79,7 +80,7 @@ export function ExportCodeImageModal({
   ];
 
   const selectedStyle =
-    styleOptions.find((s) => s.id === selectedStyleId) ?? styleOptions[0];
+    styleOptions.find((s) => s.id === selectedStyleId) ?? styleOptions[0]!;
 
   const handleDownload = async () => {
     if (!previewRef.current) return;
@@ -90,10 +91,12 @@ export function ExportCodeImageModal({
         useCORS: true,
         backgroundColor: null,
       });
-      const link = document.createElement("a");
-      link.download = `code-${title || "snippet"}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      if (!blob) throw new Error("Image export failed");
+      const saved = await saveBlob(blob, `code-${title || "snippet"}.png`);
+      if (!saved) return;
       addToast({ type: "success", message: t("hist.toast.downloadStarted") });
       setIsOpen(false);
     } catch {
@@ -133,7 +136,7 @@ export function ExportCodeImageModal({
       >
         <div className="space-y-6">
           <div>
-            <p className="mb-2 text-[11px] font-medium text-surface-500 dark:text-surface-400">
+            <p className="mb-2 text-[11px] font-medium text-surface-500 dark:text-ink-secondary">
               {t("hist.export.styleLabel")}
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -144,8 +147,8 @@ export function ExportCodeImageModal({
                   className={cn(
                     "flex items-center gap-1.5 px-2 py-1 text-[10px] rounded border transition-colors",
                     selectedStyleId === option.id
-                      ? "border-primary-500 bg-primary-50 dark:bg-primary-950/30 text-primary-700 dark:text-primary-300"
-                      : "border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800 hover:border-primary-500"
+                      ? "border-primary-500 bg-primary-100 dark:bg-primary-900 text-primary-700 dark:text-primary-100"
+                      : "border-surface-200 dark:border-border-subtle bg-surface-50 dark:bg-surface-800 hover:border-primary-500"
                   )}
                 >
                   <span
@@ -167,7 +170,7 @@ export function ExportCodeImageModal({
             </div>
           </div>
 
-          <div className="rounded-lg border border-surface-200 dark:border-surface-800 bg-surface-100 dark:bg-surface-950 p-3 overflow-auto max-h-[320px]">
+          <div className="rounded-lg border border-surface-200 dark:border-border-subtle bg-surface-100 dark:bg-surface-950 p-3 overflow-auto max-h-[320px]">
             <CodeImagePreview
               ref={previewRef}
               code={code}

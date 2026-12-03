@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { PostHistoryBase, PostHistoryDetail } from '../types'
+import type { PostHistoryDetail, PostGenerationResult } from '../types'
+import type { GeneratePostRequest } from '../types'
+import type { DescriptionFormData } from '../features/playground/components/DescriptionForm'
+import { applyTheme } from '@/platform/theme'
+import { createScopedStore } from './scope'
 
 interface UIState {
   sidebarOpen: boolean
@@ -8,7 +12,9 @@ interface UIState {
   toasts: Toast[]
   modals: Record<string, boolean>
   appLanguage: string
-  
+  appMode: 'personal' | 'business'
+  setAppMode: (mode: 'personal' | 'business') => void
+
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   toggleDarkMode: () => void
@@ -31,20 +37,22 @@ export const useUIStore = create<UIState>()(
   persist(
     (set, get) => ({
       sidebarOpen: true,
-      darkMode: false,
+      darkMode: true,
       toasts: [],
       modals: {},
       appLanguage: 'pt-BR',
+      appMode: 'personal',
+      setAppMode: (mode) => set({ appMode: mode }),
 
       toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
       setSidebarOpen: (open) => set({ sidebarOpen: open }),
       toggleDarkMode: () => set((state) => {
         const newDark = !state.darkMode
-        document.documentElement.classList.toggle('dark', newDark)
+        applyTheme(document.documentElement, newDark)
         return { darkMode: newDark }
       }),
       setDarkMode: (dark) => {
-        document.documentElement.classList.toggle('dark', dark)
+        applyTheme(document.documentElement, dark)
         set({ darkMode: dark })
       },
       setAppLanguage: (lang) => set({ appLanguage: lang }),
@@ -53,7 +61,7 @@ export const useUIStore = create<UIState>()(
         const id = Math.random().toString(36).slice(2)
         const newToast = { ...toast, id }
         set((state) => ({ toasts: [...state.toasts, newToast] }))
-        
+
         if (toast.duration !== 0) {
           setTimeout(() => get().removeToast(id), toast.duration ?? 3000)
         }
@@ -75,15 +83,15 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'ui-store',
-      partialize: (state) => ({ darkMode: state.darkMode, sidebarOpen: state.sidebarOpen, appLanguage: state.appLanguage }),
+      partialize: (state) => ({ darkMode: state.darkMode, sidebarOpen: state.sidebarOpen, appLanguage: state.appLanguage, appMode: state.appMode }),
     }
   )
 )
 
 interface PlaygroundDraft {
   mode: 'structured' | 'description'
-  formData: Record<string, any>
-  descData: Record<string, any>
+  formData: Partial<GeneratePostRequest>
+  descData: Partial<DescriptionFormData>
 }
 
 interface GenerationState {
@@ -91,21 +99,21 @@ interface GenerationState {
   currentStep: string
   progress: number
   isGenerating: boolean
-  result: Record<string, any> | null
+  result: PostGenerationResult | null
   style: string
-  formData: Record<string, any> | null
+  formData: Partial<GeneratePostRequest> | null
   draft: PlaygroundDraft | null
 
   setGeneration: (taskId: string) => void
-  setResult: (result: Record<string, any> | null) => void
+  setResult: (result: PostGenerationResult | null) => void
   setStyle: (style: string) => void
-  saveFormData: (formData: Record<string, any>) => void
+  saveFormData: (formData: Partial<GeneratePostRequest>) => void
   saveDraft: (draft: PlaygroundDraft) => void
   clearGeneration: () => void
   updateProgress: (step: string, progress: number) => void
 }
 
-export const useGenerationStore = create<GenerationState>((set) => ({
+export const useGenerationStore = createScopedStore<GenerationState>((set) => ({
   currentTaskId: null,
   currentStep: '',
   progress: 0,
@@ -155,7 +163,7 @@ interface TopicsFormState {
   saveDraft: (draft: TopicsFormDraft) => void
 }
 
-export const useTopicsFormStore = create<TopicsFormState>((set) => ({
+export const useTopicsFormStore = createScopedStore<TopicsFormState>((set) => ({
   draft: null,
   saveDraft: (draft) => set({ draft }),
 }))
@@ -163,7 +171,7 @@ export const useTopicsFormStore = create<TopicsFormState>((set) => ({
 interface HistoryState {
   selectedPost: PostHistoryDetail | null
   viewMode: 'grid' | 'list'
-  
+
   setSelectedPost: (post: PostHistoryDetail | null) => void
   setViewMode: (mode: 'grid' | 'list') => void
 }

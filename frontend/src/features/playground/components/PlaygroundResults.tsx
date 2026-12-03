@@ -1,5 +1,5 @@
-import { Copy, Tag, Code2, Flag, FileText, CheckCircle, Palette, Eye, Image as ImageIcon, type LucideIcon } from 'lucide-react'
-import { useMemo } from 'react'
+import { Copy, Tag, Code2, Flag, FileText, CheckCircle, Palette, Eye, Image as ImageIcon, type IconComponent } from "@/components/ui/icons"
+import { useMemo, type ReactNode } from 'react'
 
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -24,9 +24,11 @@ interface PlaygroundResultsProps {
   handleGenerateCodeImage: (code: string, language: string) => void
   style: string
   showHeading?: boolean
+  currentContent?: string
+  postEditor?: ReactNode
 }
 
-const TAB_CONFIG: Array<{ key: ResultTab; labelKey: string; icon: LucideIcon }> = [
+const TAB_CONFIG: Array<{ key: ResultTab; labelKey: string; icon: IconComponent }> = [
   { key: 'posts', labelKey: 'pg.tabPosts', icon: FileText },
   { key: 'code', labelKey: 'pg.tabCode', icon: Code2 },
   { key: 'hashtags', labelKey: 'pg.tabHashtags', icon: Tag },
@@ -45,6 +47,8 @@ export function PlaygroundResults({
   handleOpenPreview,
   handleGenerateCodeImage,
   showHeading = true,
+  currentContent,
+  postEditor,
 }: PlaygroundResultsProps) {
   const { t } = useTranslation()
   const currentVariation = selectedVariation ?? generatedPosts[0] ?? null
@@ -91,16 +95,14 @@ export function PlaygroundResults({
     return (
       <div className="space-y-4">
         <div className="border-l-2 border-primary-500 py-1 pl-4">
-          <p className="whitespace-pre-wrap text-xs leading-relaxed text-surface-800 dark:text-surface-200">
-            {currentVariation.content}
-          </p>
+          {postEditor ?? <p className="whitespace-pre-wrap text-xs leading-relaxed text-surface-800 dark:text-ink-primary">{currentContent ?? currentVariation.content}</p>}
         </div>
 
         <div className="flex items-center gap-2 pt-2">
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => handleCopy(currentVariation.content)}
+            onClick={() => handleCopy(currentContent ?? currentVariation.content)}
             leftIcon={<Copy className="h-3.5 w-3.5" />}
           >
             {t('pg.copy')}
@@ -108,7 +110,7 @@ export function PlaygroundResults({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => handleOpenPreview(currentVariation)}
+            onClick={() => handleOpenPreview({ ...currentVariation, content: currentContent ?? currentVariation.content })}
             leftIcon={<Eye className="h-3.5 w-3.5" />}
           >
             {t('pg.preview')}
@@ -126,13 +128,13 @@ export function PlaygroundResults({
         {examples.map((example, index) => (
           <div
             key={index}
-            className="overflow-hidden rounded-lg border border-surface-200 dark:border-surface-800"
+            className="overflow-hidden rounded-lg border border-surface-200 dark:border-border-subtle"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-surface-200 px-3 py-2.5 dark:border-surface-800">
+            <div className="flex items-center justify-between gap-3 border-b border-surface-200 px-3 py-2.5 dark:border-border-subtle">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <Code2 className="h-3.5 w-3.5 shrink-0 text-primary-600" />
-                  <span className="truncate text-xs font-medium text-surface-900 dark:text-surface-50">
+                  <span className="truncate text-xs font-medium text-surface-900 dark:text-ink-primary">
                     {t('pg.codeExample', { n: index + 1 })}
                   </span>
                 </div>
@@ -178,7 +180,7 @@ export function PlaygroundResults({
     const hashtags = currentVariation?.hashtags ?? []
     if (hashtags.length === 0) return null
     return (
-      <div className="divide-y divide-surface-200 dark:divide-surface-800">
+      <div className="divide-y divide-surface-200 dark:divide-border-subtle">
         {hashtags.map((hashtag, index) => (
           <div
             key={`${hashtag.tag}-${index}`}
@@ -186,7 +188,7 @@ export function PlaygroundResults({
           >
             <div className="flex min-w-0 items-center gap-2">
               <Tag className="h-3.5 w-3.5 shrink-0 text-primary-600" />
-              <span className="truncate text-xs font-medium text-surface-900 dark:text-surface-50">
+              <span className="truncate text-xs font-medium text-surface-900 dark:text-ink-primary">
                 #{hashtag.tag.replace(/^#/, '')}
               </span>
             </div>
@@ -218,7 +220,7 @@ export function PlaygroundResults({
     const hooks = currentVariation?.hooks ?? []
     if (hooks.length === 0) return null
     return (
-      <div className="divide-y divide-surface-200 dark:divide-surface-800">
+      <div className="divide-y divide-surface-200 dark:divide-border-subtle">
         {hooks.map((hook, index) => (
           <div
             key={`${hook.text.slice(0, 20)}-${index}`}
@@ -235,13 +237,13 @@ export function PlaygroundResults({
                 </Badge>
               </div>
 
-              <p className="text-xs font-medium leading-relaxed text-surface-900 dark:text-surface-50">
+              <p className="text-xs font-medium leading-relaxed text-surface-900 dark:text-ink-primary">
                 {hook.text}
               </p>
 
               {hook.why_it_works && (
                 <p className="mt-1.5 text-[11px] leading-relaxed text-surface-400">
-                  <span className="font-medium text-surface-600 dark:text-surface-300">
+                  <span className="font-medium text-surface-600 dark:text-ink-secondary">
                     {t('pg.whyItWorks')}
                   </span>{' '}
                   {hook.why_it_works}
@@ -294,10 +296,10 @@ export function PlaygroundResults({
     <section className={showHeading ? "mt-10" : "mt-6"}>
       {showHeading && (
         <div className="mb-5">
-          <h2 className="text-base font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-base font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.resultsTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.resultsSubtitle')}
           </p>
         </div>
@@ -313,8 +315,8 @@ export function PlaygroundResults({
               className={cn(
                 'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                 currentVariation?.variation === post.variation
-                  ? 'bg-primary-100 text-primary-700 dark:bg-primary-950/60 dark:text-primary-400'
-                  : 'text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-800',
+                  ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100'
+                  : 'text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-hover',
               )}
             >
               {t('pg.variation', { n: post.variation })}
@@ -323,7 +325,7 @@ export function PlaygroundResults({
         </div>
       )}
 
-      <div className="mb-6 border-b border-surface-200 dark:border-surface-800">
+      <div className="mb-6 border-b border-surface-200 dark:border-border-subtle">
         <div className="flex flex-wrap gap-1">
           {availableTabs.map((tab) => {
             const Icon = tab.icon
@@ -347,7 +349,7 @@ export function PlaygroundResults({
                     className={cn(
                       'rounded-full px-1.5 py-0.5 text-[10px]',
                       effectiveTab === tab.key
-                        ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
+                        ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100'
                         : 'bg-surface-100 text-surface-500 dark:bg-surface-800',
                     )}
                   >

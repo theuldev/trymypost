@@ -1,33 +1,38 @@
 import { useState, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Settings as SettingsIcon,
-  Moon,
   Key,
   Info,
   Shield,
-  Code2,
   CheckCircle,
-  ExternalLink,
   BookOpen,
   Palette,
-  Eye,
-  XCircle,
   AlertTriangle,
   Cpu,
   Globe,
   Save,
   Sliders,
-  User,
-  Linkedin,
-  Github,
-  Smartphone,
-} from "lucide-react";
+  FileText,
+  UploadCloud,
+} from "@/components/ui/icons";
 import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Input, Select, Switch, Label, Textarea } from "@/components/ui";
-import { settingsApi, emailApi } from "@/services/posts";
+import { settingsApi, ragApi } from "@/services/posts";
+import type {
+  AppSettingsUpdate,
+  CredentialType,
+  StoredCredentialOption,
+} from "@/types";
 import { useUIStore } from "@/store";
 import { useTranslation } from "@/i18n";
+import { GmailConnectionSettings } from "@/features/settings/components/GmailConnectionSettings";
+import { CandidateProfileSettings } from "@/features/settings/components/CandidateProfileSettings";
+import { getProviderReadiness } from "@/features/settings/providerReadiness";
+import { VideoSettings } from '@/features/business/VideoSettings';
+import { AppearanceSettings } from '@/features/appearance/AppearanceSettings';
 
 const PROVIDER_OPTIONS = [
   { value: "GOOGLE", label: "Google AI (Gemini)" },
@@ -39,6 +44,7 @@ const PROVIDER_OPTIONS = [
 
 const MODEL_OPTIONS: Record<string, { value: string; label: string }[]> = {
   GOOGLE: [
+    { value: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
     { value: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro (Avançado / Raciocínio)" },
     { value: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Super Rápido)" },
     { value: "gemini-3.7-flash", label: "Gemini 3.7 Flash (Rápido & Eficiente)" },
@@ -102,14 +108,17 @@ const IMAGE_MODEL_OPTIONS: Record<string, { value: string; label: string }[]> = 
 };
 
 export function SettingsPage() {
-  const { addToast, darkMode, setDarkMode, appLanguage, setAppLanguage } = useUIStore();
+  const { addToast, appLanguage, setAppLanguage, appMode } = useUIStore();
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
 
   const [provider, setProvider] = useState<string>("GOOGLE");
-  const [modelName, setModelName] = useState<string>("gemini-1.5-flash");
+  const [modelName, setModelName] = useState<string>("gemini-2.5-flash");
   const [apiKey, setApiKey] = useState<string>("");
+  const [embeddingApiKey, setEmbeddingApiKey] = useState<string>("");
   const [tavilyApiKey, setTavilyApiKey] = useState<string>("");
   const [showApiKey, setShowApiKey] = useState<boolean>(false);
+  const [showEmbeddingApiKey, setShowEmbeddingApiKey] = useState<boolean>(false);
   const [showTavilyKey, setShowTavilyKey] = useState<boolean>(false);
   const [temperature, setTemperature] = useState<number>(0.7);
   const [imageProvider, setImageProvider] = useState<string>("NONE");
@@ -118,57 +127,60 @@ export function SettingsPage() {
   const [showImageKey, setShowImageKey] = useState<boolean>(false);
   const [guidelines, setGuidelines] = useState<string>("");
   const [language, setLanguage] = useState<string>(appLanguage || "pt-BR");
-  const [pendingDarkMode, setPendingDarkMode] = useState<boolean>(darkMode);
+  const [appearanceDirty, setAppearanceDirty] = useState(false);
+  const [appearanceBusy, setAppearanceBusy] = useState(false);
+  const [appearanceReset, setAppearanceReset] = useState(0);
   const [notifications, setNotifications] = useState<boolean>(true);
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [gmailDirty, setGmailDirty] = useState(false);
+  const [videoDirty, setVideoDirty] = useState(false);
 
-  // Profile state
-  const [fullName, setFullName] = useState<string>("");
-  const [phone, setPhone] = useState<string>("");
-  const [whatsapp, setWhatsapp] = useState<string>("");
-  const [linkedinUrl, setLinkedinUrl] = useState<string>("");
-  const [githubUrl, setGithubUrl] = useState<string>("");
-  const [experienceSummary, setExperienceSummary] = useState<string>("");
-  const [salaryExpectation, setSalaryExpectation] = useState<string>("");
+  const navigate = useNavigate();
+  const { section } = useParams<{ section: string }>();
+  const settingsSections = ["providers", "resume", ...(appMode === "personal" ? ["email"] : []), "video", "guidelines", "appearance", "about"];
+  const activeSection: string = section && settingsSections.includes(section) ? section : "providers";
 
-  // Mantém o switch sincronizado caso o tema mude em outro lugar (sidebar/header)
   useEffect(() => {
-    setPendingDarkMode(darkMode);
-  }, [darkMode]);
+    if (activeSection !== 'video') setVideoDirty(false);
+  }, [activeSection]);
 
-  const { data: serverSettings, isLoading } = useQuery({
+  const { data: serverSettings, isLoading: settingsLoading, isError: settingsError } = useQuery({
     queryKey: ["settings"],
     queryFn: () => settingsApi.get(),
   });
+  const providerChanged = !!serverSettings && provider !== serverSettings.provider;
+  const missingProviderSetting = providerChanged && !apiKey.trim() ? 'key' : getProviderReadiness({ provider, model_name: modelName, api_key_configured: !!serverSettings?.api_key_configured || !!apiKey.trim() });
+  const keyPendingSave = !!apiKey.trim() && (providerChanged || !serverSettings?.api_key_configured);
 
-  // Fetch user profile
-  const { data: profileData, isLoading: profileLoading } = useQuery({
-    queryKey: ["profile"],
-    queryFn: () => emailApi.getProfile(),
+  // Documentos da Base de Conhecimento (currículo) — mesma query da página Armazenamento
+  const { data: ragStatus } = useQuery({
+    queryKey: ["rag-status"],
+    queryFn: () => ragApi.status(),
   });
 
-  useEffect(() => {
-    if (profileData) {
-      if (profileData.full_name) setFullName(profileData.full_name);
-      if (profileData.phone) setPhone(profileData.phone);
-      if (profileData.whatsapp) setWhatsapp(profileData.whatsapp);
-      if (profileData.linkedin_url) setLinkedinUrl(profileData.linkedin_url);
-      if (profileData.github_url) setGithubUrl(profileData.github_url);
-      if (profileData.experience_summary) setExperienceSummary(profileData.experience_summary);
-      if (profileData.salary_expectation) setSalaryExpectation(profileData.salary_expectation);
-    }
-  }, [profileData]);
+  const {
+    data: resumeDocumentsData,
+    isLoading: resumeLoading,
+    isError: resumeError,
+  } = useQuery({
+    queryKey: ["rag-documents"],
+    queryFn: () => ragApi.list(),
+  });
+
+  const resumeDocuments = resumeDocumentsData ?? [];
+  const hasResume = resumeDocuments.length > 0;
+  const storeUnavailable = ragStatus?.available === false;
+  // só mostra o aviso de "sem currículo" quando a busca terminou sem erro
+  const resumeKnown = !resumeLoading && !resumeError;
 
   useEffect(() => {
     if (serverSettings) {
       if (serverSettings.provider) setProvider(serverSettings.provider);
       if (serverSettings.model_name) setModelName(serverSettings.model_name);
-      if (serverSettings.api_key) setApiKey(serverSettings.api_key);
-      if (serverSettings.tavily_api_key) setTavilyApiKey(serverSettings.tavily_api_key);
       if (serverSettings.temperature !== undefined) setTemperature(serverSettings.temperature);
       if (serverSettings.image_provider) setImageProvider(serverSettings.image_provider);
-      if (serverSettings.image_model) setImageModel(serverSettings.image_model);
-      if (serverSettings.image_api_key) setImageApiKey(serverSettings.image_api_key);
-      if (serverSettings.guidelines) setGuidelines(serverSettings.guidelines);
+      setImageModel(serverSettings.image_model ?? '');
+      setGuidelines(serverSettings.guidelines ?? '');
       if (serverSettings.language) {
         setLanguage(serverSettings.language);
       }
@@ -176,96 +188,222 @@ export function SettingsPage() {
   }, [serverSettings]);
 
   const updateSettingsMutation = useMutation({
-    mutationFn: (data: any) => settingsApi.update(data),
-    onSuccess: () => {
+    mutationFn: (data: AppSettingsUpdate) => settingsApi.update(data),
+    onSuccess: (_response, submitted) => {
       addToast({ type: "success", message: t("settings.toast.saveSuccess") });
-      setAppLanguage(language);
-      setDarkMode(pendingDarkMode);
+      if ('api_key' in submitted) setApiKey("");
+      if ('embedding_api_key' in submitted) setEmbeddingApiKey("");
+      if ('tavily_api_key' in submitted) setTavilyApiKey("");
+      if ('image_api_key' in submitted) setImageApiKey("");
+      if ('language' in submitted) {
+        setAppLanguage(language);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
     onError: () =>
       addToast({ type: "error", message: t("settings.toast.saveError") }),
   });
 
-  const updateProfileMutation = useMutation({
-    mutationFn: (data: any) => emailApi.updateProfile(data),
+  const credentialMutation = useMutation({
+    mutationFn: (action: {
+      mode: "select" | "delete";
+      type: CredentialType;
+      reference: string;
+    }) =>
+      action.mode === "select"
+        ? settingsApi.selectCredential(action.type, action.reference)
+        : settingsApi.deleteCredential(action.type, action.reference),
     onSuccess: () => {
-      addToast({ type: "success", message: t("settings.profile.toastSaveSuccess") });
+      void queryClient.invalidateQueries({ queryKey: ["settings"] });
+      addToast({ type: "success", message: t("settings.credentials.actionSuccess") });
     },
     onError: () =>
-      addToast({ type: "error", message: t("settings.profile.toastSaveError") }),
+      addToast({ type: "error", message: t("settings.credentials.actionError") }),
   });
 
   const handleSaveSettings = () => {
-    updateSettingsMutation.mutate({
-      provider,
-      model_name: modelName,
-      api_key: apiKey,
-      tavily_api_key: tavilyApiKey,
-      temperature,
-      language,
-      image_provider: imageProvider,
-      image_model: imageModel,
-      image_api_key: imageApiKey,
-      guidelines,
-    });
+    const bySection: Record<string, AppSettingsUpdate> = {
+      providers: { provider, model_name: modelName, api_key: apiKey, tavily_api_key: tavilyApiKey, temperature, image_provider: imageProvider, image_model: imageModel, image_api_key: imageProvider === "NONE" ? "" : imageApiKey },
+      resume: { embedding_api_key: embeddingApiKey },
+      guidelines: { guidelines },
+      appearance: { language },
+    };
+    if (activeSection === 'providers' && providerChanged && !apiKey.trim()) {
+      addToast({ type: 'error', message: t('settings.readiness.newKey') });
+      return;
+    }
+    updateSettingsMutation.mutate(bySection[activeSection] ?? {});
   };
 
-  const handleSaveProfile = () => {
-    updateProfileMutation.mutate({
-      full_name: fullName,
-      phone: phone,
-      whatsapp: whatsapp,
-      linkedin_url: linkedinUrl,
-      github_url: githubUrl,
-      experience_summary: experienceSummary || null,
-      salary_expectation: salaryExpectation || null,
-    });
-  };
+  const renderCredentialOptions = (
+    credentialType: CredentialType,
+    options: StoredCredentialOption[],
+  ) => (
+    <div className="mt-2 space-y-1" aria-live="polite">
+      {options.length === 0 ? (
+        <p className="text-[11px] text-surface-500 dark:text-ink-secondary">
+          {t("settings.credentials.notConfigured")}
+        </p>
+      ) : (
+        options.map((option) => (
+          <div
+            key={option.reference}
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-200 py-2 last:border-b-0 dark:border-border-subtle"
+          >
+            <span className="text-xs text-surface-600 dark:text-ink-secondary">
+              {option.selected
+                ? options.length === 1
+                  ? t("settings.credentials.inUse")
+                  : t("settings.credentials.inUseSource", {
+                      source: t(`settings.credentials.source.${option.source}`),
+                    })
+                : t("settings.credentials.availableSource", {
+                    source: t(`settings.credentials.source.${option.source}`),
+                  })}
+            </span>
+            <div className="flex gap-2">
+              {!option.selected && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={credentialMutation.isPending}
+                  onClick={() =>
+                    credentialMutation.mutate({
+                      mode: "select",
+                      type: credentialType,
+                      reference: option.reference,
+                    })
+                  }
+                >
+                  {t("settings.credentials.select")}
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={credentialMutation.isPending}
+                onClick={() =>
+                  credentialMutation.mutate({
+                    mode: "delete",
+                    type: credentialType,
+                    reference: option.reference,
+                  })
+                }
+              >
+                {t("settings.credentials.deleteKey")}
+              </Button>
+            </div>
+          </div>
+        ))
+      )}
+    </div>
+  );
 
-  const currentModels = MODEL_OPTIONS[provider] || MODEL_OPTIONS.GOOGLE;
+  const catalogModels = MODEL_OPTIONS[provider] || MODEL_OPTIONS.GOOGLE || [];
+  const currentModels = modelName && !catalogModels.some((model) => model.value === modelName)
+    ? [...catalogModels, { value: modelName, label: modelName }]
+    : catalogModels;
+  const dirtyBySection: Record<string, boolean> = {
+    providers: !!serverSettings && (provider !== serverSettings.provider || modelName !== serverSettings.model_name || temperature !== serverSettings.temperature || imageProvider !== serverSettings.image_provider || imageModel !== serverSettings.image_model || !!apiKey || !!tavilyApiKey || !!imageApiKey),
+    resume: !!embeddingApiKey,
+    email: gmailDirty,
+    video: videoDirty,
+    guidelines: !!serverSettings && guidelines !== (serverSettings.guidelines ?? ''),
+    appearance: appearanceDirty || (!!serverSettings && language !== serverSettings.language),
+  };
+  dirtyBySection.resume ||= profileDirty;
+  const navigateSection = (next: string) => {
+    if (next === activeSection) return;
+    if (activeSection === 'appearance' && appearanceBusy) return;
+    if (dirtyBySection[activeSection] && !window.confirm(t('settings.unsaved.confirm'))) return;
+    if (activeSection === 'appearance') setAppearanceReset(value => value + 1);
+    if (dirtyBySection[activeSection] && serverSettings) {
+      if (activeSection === 'providers') {
+        setProvider(serverSettings.provider);
+        setModelName(serverSettings.model_name);
+        setTemperature(serverSettings.temperature);
+        setImageProvider(serverSettings.image_provider ?? 'NONE');
+        setImageModel(serverSettings.image_model ?? '');
+        setApiKey(''); setTavilyApiKey(''); setImageApiKey('');
+      }
+      if (activeSection === 'resume') setEmbeddingApiKey('');
+      if (activeSection === 'video') setVideoDirty(false);
+      if (activeSection === 'guidelines') setGuidelines(serverSettings.guidelines ?? '');
+      if (activeSection === 'appearance') setLanguage(serverSettings.language);
+    }
+    navigate(`/settings/${next}`);
+  };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8 space-y-8">
-        <header className="mx-auto max-w-2xl text-center">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-900/20">
-            <SettingsIcon className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-          </div>
+        <PageHeader
+          title={t("settings.title")}
+          description={t("settings.subtitle")}
+          leading={<SettingsIcon className="h-5 w-5" aria-hidden="true" />}
+        />
 
-          <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-            {t("settings.title")}
-          </h1>
-
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-            {t("settings.subtitle")}
-          </p>
-        </header>
+        <nav aria-label={t('settings.sections.label')} className="flex gap-1 overflow-x-auto border-b border-surface-200 dark:border-border-subtle">
+          {settingsSections.map((item) => (
+            <button key={item} type="button" aria-current={activeSection === item ? 'page' : undefined}
+              onClick={() => navigateSection(item)}
+              className={`shrink-0 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${activeSection === item ? 'border-primary-600 text-primary-700 dark:text-primary-400' : 'border-transparent text-surface-500 hover:text-surface-900 dark:text-ink-secondary'}`}>
+              {t(`settings.sections.${item}`)}
+            </button>
+          ))}
+        </nav>
 
         <div className="space-y-8">
+          {activeSection === 'providers' && <>
           <section className="space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-primary-500" />
                 {t("settings.providerModel.title")}
               </h2>
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
                 {t("settings.providerModel.description")}
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 pt-2">
+            <div className="space-y-4 pt-2">
               <div>
                 <Label className="mb-1 text-xs">{t("settings.provider.label")}</Label>
                 <Select
                   value={provider}
                   onChange={(val) => {
                     setProvider(val);
-                    const models = MODEL_OPTIONS[val] || MODEL_OPTIONS.GOOGLE;
-                    if (models.length > 0) setModelName(models[0].value);
+                    const models = MODEL_OPTIONS[val] || MODEL_OPTIONS.GOOGLE || [];
+                    setModelName(FREE_TEXT_PROVIDERS.includes(val) ? '' : (models[0]?.value ?? ''));
+                    setApiKey('');
                   }}
                   options={PROVIDER_OPTIONS}
                 />
               </div>
+
+              <div>
+                <Label htmlFor="ai-provider-key" className="mb-1 text-xs">{t("settings.apiKeys.providerKeyLabel", { provider })}</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="ai-provider-key"
+                    type={showApiKey ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={apiKey}
+                    onChange={setApiKey}
+                    placeholder={t("settings.apiKeys.providerKeyPlaceholder", { provider })}
+                    className="flex-1"
+                  />
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowApiKey(!showApiKey)}>
+                    {t(showApiKey ? "settings.credentials.hide" : "settings.credentials.show")}
+                  </Button>
+                </div>
+                {!providerChanged && renderCredentialOptions("api_key", serverSettings?.api_key_options ?? [])}
+              </div>
+
+              {settingsLoading ? <p role="status" className="text-xs">{t('settings.readiness.loading')}</p>
+                : settingsError ? <p role="alert" className="text-xs text-red-700">{t('settings.readiness.loadError')}</p>
+                : missingProviderSetting ? <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">{t(`settings.readiness.${missingProviderSetting}`)}</p>
+                : keyPendingSave && <p role="status" className="text-xs text-amber-700 dark:text-amber-300">{t('settings.readiness.saveKey')}</p>}
 
               <div>
                 <Label className="mb-1 text-xs">{t("settings.model.label")}</Label>
@@ -305,76 +443,59 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-surface-800">
+          </>}
+          {activeSection === 'resume' && <>
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
                 <Key className="h-4 w-4 text-primary-500" />
-                {t("settings.apiKeys.title")}
+                {t("settings.ragKey.title")}
               </h2>
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                {t("settings.apiKeys.description")}
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
+                {t("settings.ragKey.description")}
               </p>
             </div>
-
-            <div className="space-y-4">
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.apiKeys.providerKeyLabel", { provider })}</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type={showApiKey ? "text" : "password"}
-                    value={apiKey}
-                    onChange={setApiKey}
-                    placeholder={t("settings.apiKeys.providerKeyPlaceholder", { provider })}
-                    className="flex-1"
-                  />
-                  <Button variant="ghost" size="sm" onClick={() => setShowApiKey(!showApiKey)}>
-                    {showApiKey ? <XCircle className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </Button>
-                </div>
+            <div>
+              <Label htmlFor="rag-embedding-key" className="mb-1 text-xs">{t("settings.apiKeys.embeddingLabel")}</Label>
+              <div className="flex gap-2">
+                <Input id="rag-embedding-key" type={showEmbeddingApiKey ? "text" : "password"} autoComplete="new-password" value={embeddingApiKey} onChange={setEmbeddingApiKey} placeholder={t("settings.apiKeys.embeddingPlaceholder")} className="flex-1" />
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowEmbeddingApiKey(!showEmbeddingApiKey)}>{t(showEmbeddingApiKey ? "settings.credentials.hide" : "settings.credentials.show")}</Button>
               </div>
-
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.apiKeys.tavilyLabel")}</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type={showTavilyKey ? "text" : "password"}
-                    value={tavilyApiKey}
-                    onChange={setTavilyApiKey}
-                    placeholder={t("settings.apiKeys.tavilyPlaceholder")}
-                    className="flex-1"
-                  />
-                  <Button variant="ghost" size="sm" onClick={() => setShowTavilyKey(!showTavilyKey)}>
-                    {showTavilyKey ? <XCircle className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="p-3 bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 rounded-md">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
-                  <div className="text-xs text-amber-900 dark:text-amber-300">
-                    <p className="font-medium">{t("settings.apiKeys.priorityTitle")}</p>
-                    <p className="mt-0.5 text-[11px] opacity-90">
-                      {t("settings.apiKeys.priorityDescription")}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              {renderCredentialOptions("embedding_api_key", serverSettings?.embedding_api_key_options ?? [])}
             </div>
           </section>
 
-          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-surface-800">
+          </>}
+          {activeSection === 'providers' && <>
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-surface-900 dark:text-ink-primary">
+                <Globe className="h-4 w-4 text-primary-500" />{t("settings.webSearch.title")}
+              </h2>
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">{t("settings.webSearch.description")}</p>
+            </div>
+            <div>
+              <Label htmlFor="tavily-key" className="mb-1 text-xs">{t("settings.apiKeys.tavilyLabel")}</Label>
+              <div className="flex gap-2">
+                <Input id="tavily-key" type={showTavilyKey ? "text" : "password"} autoComplete="new-password" value={tavilyApiKey} onChange={setTavilyApiKey} placeholder={t("settings.apiKeys.tavilyPlaceholder")} className="flex-1" />
+                <Button type="button" variant="ghost" size="sm" onClick={() => setShowTavilyKey(!showTavilyKey)}>{t(showTavilyKey ? "settings.credentials.hide" : "settings.credentials.show")}</Button>
+              </div>
+              {renderCredentialOptions("tavily_api_key", serverSettings?.tavily_api_key_options ?? [])}
+            </div>
+          </section>
+
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
+            <div>
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
                 <Palette className="h-4 w-4 text-primary-500" />
                 {t("settings.imageGen.title")}
               </h2>
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
                 {t("settings.imageGen.description")}
               </p>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2 pt-2">
+            <div className="space-y-4 pt-2">
               <div>
                 <Label className="mb-1 text-xs">{t("settings.imageGen.providerLabel")}</Label>
                 <Select
@@ -382,7 +503,7 @@ export function SettingsPage() {
                   onChange={(val) => {
                     setImageProvider(val);
                     const models = IMAGE_MODEL_OPTIONS[val];
-                    if (models?.length) setImageModel(models[0].value);
+                    if (models?.length) setImageModel(models[0]?.value ?? "");
                   }}
                   options={[
                     { value: "NONE", label: t("settings.imageGen.none") },
@@ -393,8 +514,17 @@ export function SettingsPage() {
                   ]}
                 />
               </div>
-
-              <div>
+              {imageProvider !== "NONE" && (
+                <div>
+                  <Label htmlFor="image-provider-key" className="mb-1 text-xs">{t("settings.imageGen.keyLabel")}</Label>
+                  <div className="flex gap-2">
+                    <Input id="image-provider-key" type={showImageKey ? "text" : "password"} autoComplete="new-password" value={imageApiKey} onChange={setImageApiKey} placeholder={t("settings.apiKeys.providerKeyPlaceholder", { provider: imageProvider })} className="flex-1" />
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setShowImageKey(!showImageKey)}>{t(showImageKey ? "settings.credentials.hide" : "settings.credentials.show")}</Button>
+                  </div>
+                  {renderCredentialOptions("image_api_key", serverSettings?.image_api_key_options ?? [])}
+                </div>
+              )}
+              {imageProvider !== "NONE" && <div>
                 <Label className="mb-1 text-xs">{t("settings.imageGen.modelLabel")}</Label>
                 {FREE_TEXT_PROVIDERS.includes(imageProvider) ? (
                   <Input
@@ -411,150 +541,100 @@ export function SettingsPage() {
                     ]}
                   />
                 )}
-              </div>
+              </div>}
             </div>
 
-            {imageProvider !== "NONE" && (
-              <div className="space-y-3">
-                <div>
-                  <Label className="mb-1 text-xs">{t("settings.imageGen.keyLabel")}</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      type={showImageKey ? "text" : "password"}
-                      value={imageApiKey}
-                      onChange={setImageApiKey}
-                      placeholder={t("settings.apiKeys.providerKeyPlaceholder", { provider: imageProvider })}
-                      className="flex-1"
-                    />
-                    <Button variant="ghost" size="sm" onClick={() => setShowImageKey(!showImageKey)}>
-                      {showImageKey ? <XCircle className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {imageProvider !== "NONE" && <p className="text-[11px] text-surface-500 dark:text-ink-secondary">{t("settings.imageGen.hint")}</p>}
+          </section>
+          </>}
+
+          {activeSection === 'resume' && <>
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
+            <div>
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
+                <FileText className="h-4 w-4 text-primary-500" />
+                {t("settings.resume.title")}
+              </h2>
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
+                {t("settings.resume.description")}
+              </p>
+            </div>
+
+            {storeUnavailable ? (
+              <div className="border-b border-surface-200 py-3 dark:border-border-subtle">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                  <div className="text-xs text-amber-900 dark:text-amber-100">
+                    <p className="font-medium">{t("settings.resume.unavailableTitle")}</p>
+                    <p className="mt-0.5 text-[11px]">
+                      {t("settings.resume.unavailableDescription")}
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => navigate("/storage")}
+                    >
+                      {t("settings.resume.manage")}
                     </Button>
                   </div>
                 </div>
-
-                <p className="text-[11px] text-surface-500 dark:text-surface-400">
-                  {t("settings.imageGen.hint")}
-                </p>
               </div>
-            )}
-          </section>
-
-          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-surface-800">
-            <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
-                <User className="h-4 w-4 text-primary-500" />
-                {t("settings.profile.title")}
-              </h2>
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                {t("settings.profile.description")}
-              </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 pt-2">
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.profile.fullName")}</Label>
-                <Input
-                  value={fullName}
-                  onChange={setFullName}
-                  placeholder={t("settings.profile.fullNamePlaceholder")}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.profile.phone")}</Label>
-                <Input
-                  value={phone}
-                  onChange={setPhone}
-                  placeholder={t("settings.profile.phonePlaceholder")}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.profile.whatsapp")}</Label>
-                <Input
-                  value={whatsapp}
-                  onChange={setWhatsapp}
-                  placeholder={t("settings.profile.whatsappPlaceholder")}
-                  className="w-full"
-                />
-              </div>
-
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.profile.linkedin")}</Label>
-                <div className="relative flex-1">
-                  <Linkedin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-surface-400" />
-                  <Input
-                    value={linkedinUrl}
-                    onChange={setLinkedinUrl}
-                    placeholder={t("settings.profile.linkedinPlaceholder")}
-                    className="pl-10 w-full"
-                  />
+            ) : resumeKnown && !hasResume ? (
+              <div className="border-b border-surface-200 py-3 dark:border-border-subtle">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                  <div className="text-xs text-amber-900 dark:text-amber-100">
+                    <p className="font-medium">{t("settings.resume.missingTitle")}</p>
+                    <p className="mt-0.5 text-[11px]">
+                      {t("settings.resume.missingDescription")}
+                    </p>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => navigate("/storage")}
+                      leftIcon={<UploadCloud className="h-3.5 w-3.5" />}
+                    >
+                      {t("settings.resume.cta")}
+                    </Button>
+                  </div>
                 </div>
               </div>
-
-              <div>
-                <Label className="mb-1 text-xs">{t("settings.profile.github")}</Label>
-                <div className="relative flex-1">
-                  <Github className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-surface-400" />
-                  <Input
-                    value={githubUrl}
-                    onChange={setGithubUrl}
-                    placeholder={t("settings.profile.githubPlaceholder")}
-                    className="pl-10 w-full"
-                  />
+            ) : hasResume ? (
+              <div className="flex items-center justify-between gap-3 border-b border-surface-200 py-3 dark:border-border-subtle">
+                <div className="text-xs">
+                  <p className="font-medium text-surface-900 dark:text-ink-primary">
+                    {t("settings.resume.configuredTitle")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-surface-500 dark:text-ink-secondary">
+                    {t("settings.resume.configuredDescription", { count: resumeDocuments.length })}
+                  </p>
                 </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate("/storage")}>
+                  {t("settings.resume.manage")}
+                </Button>
               </div>
-            </div>
-
-            <div>
-              <Label className="mb-1 text-xs">{t("settings.profile.salaryExpectation")}</Label>
-              <Input
-                value={salaryExpectation}
-                onChange={setSalaryExpectation}
-                placeholder={t("settings.profile.salaryExpectationPlaceholder")}
-                className="w-full"
-              />
-              <p className="mt-1 text-[11px] text-surface-500 dark:text-surface-400">
-                {t("settings.profile.salaryExpectationHint")}
-              </p>
-            </div>
-
-            <div>
-              <Label className="mb-1 text-xs">{t("settings.profile.experienceSummary")}</Label>
-              <Textarea
-                value={experienceSummary}
-                onChange={setExperienceSummary}
-                placeholder={t("settings.profile.experienceSummaryPlaceholder")}
-                rows={6}
-                className="w-full text-sm"
-              />
-              <p className="mt-1 text-[11px] text-surface-500 dark:text-surface-400">
-                {t("settings.profile.experienceSummaryHint")}
-              </p>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={handleSaveProfile}
-                loading={updateProfileMutation.isPending}
-                leftIcon={<Save className="h-4 w-4" />}
-              >
-                {t("settings.saveButton")}
-              </Button>
-            </div>
+            ) : null}
           </section>
 
-          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-surface-800">
+          {appMode === 'personal' && <CandidateProfileSettings onDirtyChange={setProfileDirty} />}
+          </>}
+
+          {activeSection === 'email' && appMode === 'personal' &&
+          <GmailConnectionSettings onDirtyChange={setGmailDirty} />
+          }
+
+          {activeSection === 'video' && <VideoSettings onDirtyChange={setVideoDirty} />}
+
+          {activeSection === 'appearance' &&
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
                 <Globe className="h-4 w-4 text-primary-500" />
                 {t("settings.languageAppearance.title")}
               </h2>
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
                 {t("settings.languageAppearance.description")}
               </p>
             </div>
@@ -571,24 +651,14 @@ export function SettingsPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between py-2 border-b border-surface-200 dark:border-surface-800">
-                <div>
-                  <label className="text-xs font-medium text-surface-900 dark:text-surface-50 block">
-                    {t("settings.darkMode.label")}
-                  </label>
-                  <p className="text-[11px] text-surface-500 dark:text-surface-400">
-                    {t("settings.darkMode.description")}
-                  </p>
-                </div>
-                <Switch checked={pendingDarkMode} onChange={setPendingDarkMode} />
-              </div>
+              <AppearanceSettings key={appearanceReset} onDirtyChange={setAppearanceDirty} onBusyChange={setAppearanceBusy} />
 
-              <div className="flex items-center justify-between py-2 border-b border-surface-200 dark:border-surface-800">
+              <div className="flex items-center justify-between py-2 border-b border-surface-200 dark:border-border-subtle">
                 <div>
-                  <label className="text-xs font-medium text-surface-900 dark:text-surface-50 block">
+                  <label className="text-xs font-medium text-surface-900 dark:text-ink-primary block">
                     {t("settings.notifications.label")}
                   </label>
-                  <p className="text-[11px] text-surface-500 dark:text-surface-400">
+                  <p className="text-[11px] text-surface-500 dark:text-ink-secondary">
                     {t("settings.notifications.description")}
                   </p>
                 </div>
@@ -596,28 +666,16 @@ export function SettingsPage() {
               </div>
             </div>
           </section>
+          }
 
-          <div className="flex justify-end pt-2">
-            <Button
-              variant="primary"
-              size="md"
-              onClick={handleSaveSettings}
-              loading={updateSettingsMutation.isPending}
-              leftIcon={<Save className="h-4 w-4" />}
-            >
-              {t("settings.saveButton")}
-            </Button>
-          </div>
-
-          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-surface-800">
+          {activeSection === 'guidelines' &&
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-primary-500" />
-                {t("settings.guidelines.title")}
+                {t("settings.guidelines.title")} · Personal Mode
               </h2>
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                {t("settings.guidelines.description")}
-              </p>
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">{appMode === 'business' ? 'Estas instruções são usadas apenas no Personal Mode. A voz empresarial é configurada no perfil da empresa.' : t("settings.guidelines.description")}</p>
             </div>
 
             <Textarea
@@ -627,10 +685,20 @@ export function SettingsPage() {
               rows={5}
             />
           </section>
+          }
 
-          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-surface-800">
+          {['providers', 'resume', 'guidelines', 'appearance'].includes(activeSection ?? '') &&
+          <div className="flex justify-end border-t border-surface-200 pt-6 dark:border-border-subtle">
+            <Button variant="primary" size="md" onClick={handleSaveSettings} disabled={settingsLoading || settingsError || (activeSection === 'providers' && providerChanged && !apiKey.trim())} loading={updateSettingsMutation.isPending} leftIcon={<Save className="h-4 w-4" />}>
+              {t(activeSection === 'appearance' ? 'appearance.saveLanguage' : 'settings.saveButton')}
+            </Button>
+          </div>
+          }
+
+          {activeSection === 'about' &&
+          <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50 flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary flex items-center gap-2">
                 <Info className="h-4 w-4 text-primary-500" />
                 {t("settings.about.title")}
               </h2>
@@ -638,30 +706,31 @@ export function SettingsPage() {
 
             <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="p-3 bg-surface-100/60 dark:bg-surface-900/60 rounded-md border border-surface-200/60 dark:border-surface-800">
+                <div className="py-2">
                   <div className="flex items-center gap-2 mb-1">
                     <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
-                    <span className="text-xs font-medium text-surface-900 dark:text-surface-50">
+                    <span className="text-xs font-medium text-surface-900 dark:text-ink-primary">
                       {t("settings.about.version")}
                     </span>
                   </div>
-                  <p className="text-xs text-surface-500 dark:text-surface-400">1.0.0 Pro</p>
+                  <p className="text-xs text-surface-500 dark:text-ink-secondary">1.0.0 Pro</p>
                 </div>
 
-                <div className="p-3 bg-surface-100/60 dark:bg-surface-900/60 rounded-md border border-surface-200/60 dark:border-surface-800">
+                <div className="py-2">
                   <div className="flex items-center gap-2 mb-1">
                     <Shield className="h-3.5 w-3.5 text-blue-500" />
-                    <span className="text-xs font-medium text-surface-900 dark:text-surface-50">
+                    <span className="text-xs font-medium text-surface-900 dark:text-ink-primary">
                       {t("settings.about.frontend")}
                     </span>
                   </div>
-                  <p className="text-xs text-surface-500 dark:text-surface-400">
+                  <p className="text-xs text-surface-500 dark:text-ink-secondary">
                     React 18 + TypeScript + Vite
                   </p>
                 </div>
               </div>
             </div>
           </section>
+          }
         </div>
       </div>
     </div>

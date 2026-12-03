@@ -2,6 +2,8 @@ import type { TranslationDict } from "@/i18n";
 
 export const playgroundDict: TranslationDict = {
   "pt-BR": {
+    "pg.composerPlaceholder": "Uma ideia, um tema, uma história. O que vamos compartilhar?",
+    "pg.customize": "Personalizar post",
     "pg.newPost": "Novo Post",
     "pg.subtitle": "Configure os parâmetros e gere variações de conteúdo com IA.",
     "pg.generateButton": "Gerar Posts",
@@ -10,6 +12,7 @@ export const playgroundDict: TranslationDict = {
       "A IA está analisando os parâmetros e criando as variações do seu post...",
     "pg.processing": "Processando...",
     "pg.toastGenerated": "Posts gerados com sucesso!",
+    "pg.toastGeneratedImageFailed": "Os posts foram gerados; a imagem não pôde ser criada. {error}",
     "pg.toastGenerationError": "Erro na geração",
     "pg.toastRateLimited":
       "Limite de requisições da IA atingido. Aguarde alguns instantes e tente novamente, ou troque o modelo nas Configurações.",
@@ -89,7 +92,7 @@ export const playgroundDict: TranslationDict = {
     "pg.copy": "Copiar",
     "pg.preview": "Pré-visualizar",
     "pg.codeExample": "Exemplo de Código #{n}",
-    "pg.codeImage": "Imagem de Código",
+    "pg.codeImage": "Exportar código como imagem",
     "pg.hookNumber": "Hook #{n}",
     "pg.whyItWorks": "Por que funciona",
     "pg.resultsTitle": "Resultados Gerados",
@@ -102,6 +105,8 @@ export const playgroundDict: TranslationDict = {
     "pg.visualSuggestion": "Sugestão Visual",
   },
   "en-US": {
+    "pg.composerPlaceholder": "An idea, a topic, a story. What would you like to share?",
+    "pg.customize": "Customize post",
     "pg.newPost": "New Post",
     "pg.subtitle": "Configure the parameters and generate content variations with AI.",
     "pg.generateButton": "Generate Posts",
@@ -110,6 +115,7 @@ export const playgroundDict: TranslationDict = {
       "The AI is analyzing the parameters and creating your post variations...",
     "pg.processing": "Processing...",
     "pg.toastGenerated": "Posts generated successfully!",
+    "pg.toastGeneratedImageFailed": "Posts were generated, but the image could not be created. {error}",
     "pg.toastGenerationError": "Generation error",
     "pg.toastRateLimited":
       "AI request limit reached. Wait a few moments and try again, or switch the model in Settings.",
@@ -186,7 +192,7 @@ export const playgroundDict: TranslationDict = {
     "pg.copy": "Copy",
     "pg.preview": "Preview",
     "pg.codeExample": "Code Example #{n}",
-    "pg.codeImage": "Code Image",
+    "pg.codeImage": "Export code as image",
     "pg.hookNumber": "Hook #{n}",
     "pg.whyItWorks": "Why it works",
     "pg.resultsTitle": "Generated Results",

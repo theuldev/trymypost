@@ -1,7 +1,6 @@
 import { forwardRef } from 'react'
 import { cn } from '@/utils/cn'
 import { Label } from './Label'
-import type { LabelProps } from './Label'
 
 export interface SliderProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
   label?: string

@@ -13,7 +13,7 @@ interface VisualCardProps {
 export function VisualCard({ visual }: VisualCardProps) {
   if (typeof visual === 'string') {
     return (
-      <p className="whitespace-pre-wrap text-xs leading-relaxed text-surface-700 dark:text-surface-300">
+      <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-surface-700 dark:text-ink-secondary">
         {visual}
       </p>
     )
@@ -22,7 +22,7 @@ export function VisualCard({ visual }: VisualCardProps) {
   return (
     <div className="space-y-3">
       {visual.visual_description && (
-        <p className="whitespace-pre-wrap text-xs leading-relaxed text-surface-700 dark:text-surface-300">
+        <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-surface-700 dark:text-ink-secondary">
           {visual.visual_description}
         </p>
       )}

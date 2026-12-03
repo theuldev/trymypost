@@ -1,11 +1,13 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronRight, Copy, Lightbulb, Sparkles } from "lucide-react";
+import { ChevronRight, Copy, Lightbulb, Sparkles } from "@/components/ui/icons";
 
 import { Badge } from "@/components/ui/Badge";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useUIStore } from "@/store";
 import { useTranslation } from "@/i18n";
+import { copyText } from "@/platform/native";
 import type { TopicSuggestion } from "@/types";
 
 export function TopicsResultsPage() {
@@ -26,25 +28,25 @@ export function TopicsResultsPage() {
     });
   };
 
-  const handleCopyTopic = (topic: TopicSuggestion) => {
+  const handleCopyTopic = async (topic: TopicSuggestion) => {
     const text = `${topic.title}\n\n${topic.description}\n\n${t("topics.results.angleLabel")}: ${topic.angle}\n${t("topics.results.hashtagsLabel")}: ${topic.suggested_hashtags.join(" ")}`;
 
-    navigator.clipboard.writeText(text);
-
-    addToast({
-      type: "success",
-      message: t("topics.toast.copied"),
-    });
+    try {
+      await copyText(text);
+      addToast({ type: "success", message: t("topics.toast.copied") });
+    } catch {
+      addToast({ type: "error", message: t("topics.toast.copyError") });
+    }
   };
 
   if (topics.length === 0) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-surface-50 dark:bg-surface-950">
+      <div className="flex min-h-screen items-center justify-center bg-surface-50 dark:bg-route">
         <div className="w-full max-w-md text-center">
-          <p className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <p className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t("topics.results.empty.title")}
           </p>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t("topics.results.empty.description")}
           </p>
           <Button
@@ -61,7 +63,7 @@ export function TopicsResultsPage() {
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
         <Breadcrumb
           items={[
@@ -70,53 +72,36 @@ export function TopicsResultsPage() {
           ]}
         />
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => navigate("/topics")}
-          leftIcon={<ArrowLeft className="h-3.5 w-3.5" />}
-          className="mt-4"
-        >
-          {t("topics.results.back")}
-        </Button>
-
         <section className="mt-6">
-          <div className="mb-5 flex items-end justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-semibold text-surface-900 dark:text-surface-50">
-                {t("topics.results.title")}
-              </h2>
+          <PageHeader
+            title={t("topics.results.title")}
+            description={`${topics.length} ${topics.length === 1
+              ? t("topics.results.countSingular")
+              : t("topics.results.countPlural")}`}
+            actions={(
+              <span className="inline-flex items-center gap-1.5 text-xs text-surface-500 dark:text-ink-secondary">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                {t("topics.results.aiGenerated")}
+              </span>
+            )}
+          />
 
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                {topics.length}{" "}
-                {topics.length === 1
-                  ? t("topics.results.countSingular")
-                  : t("topics.results.countPlural")}
-              </p>
-            </div>
-
-            <div className="hidden items-center gap-1.5 text-xs text-surface-400 sm:flex">
-              <Sparkles className="h-3.5 w-3.5" />
-              {t("topics.results.aiGenerated")}
-            </div>
-          </div>
-
-          <div className="divide-y divide-surface-200 dark:divide-surface-800">
+          <div className="divide-y divide-surface-200 dark:divide-border-subtle">
             {topics.map((topic, index) => (
               <article key={`${topic.title}-${index}`} className="group py-5 first:pt-0 last:pb-0">
                 <div className="flex gap-4">
                   <div className="hidden shrink-0 pt-1 sm:block">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-surface-100 text-xs font-medium text-surface-500 dark:bg-surface-900 dark:text-surface-400">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-md bg-surface-100 text-xs font-medium text-surface-500 dark:bg-surface-900 dark:text-ink-secondary">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-semibold leading-snug text-surface-900 dark:text-surface-50">
+                    <h3 className="text-sm font-semibold leading-snug text-surface-900 dark:text-ink-primary">
                       {topic.title}
                     </h3>
 
-                    <p className="mt-2 max-w-2xl text-xs leading-relaxed text-surface-600 dark:text-surface-400">
+                    <p className="mt-2 max-w-2xl text-xs leading-relaxed text-surface-600 dark:text-ink-secondary">
                       {topic.description}
                     </p>
 
