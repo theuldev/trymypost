@@ -9,7 +9,7 @@ Chrome extension). This repository is the web product we are returning to.
 | Topic | Decision |
 | --- | --- |
 | Repository | Work in this repo (`trymypost`), branch `migration/web` |
-| Backend hosting | Multi-user server; for now SQLite + Chroma on disk, Postgres optional later (no Docker, no CI) |
+| Backend hosting | Multi-user server on one instance; SQLite (WAL) + Chroma on disk — cheapest option, no database server (no Docker, no CI) |
 | Extension transport | Direct HTTPS to the web API with a user token; no Native Messaging |
 | Auth | E-mail + password with JWT (argon2); a managed provider can replace `auth_service`/`tokens` later |
 
@@ -18,7 +18,7 @@ Chrome extension). This repository is the web product we are returning to.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | P1 | Port the desktop React frontend into `frontend/` and remove Tauri | **done** |
-| P2 | Port the desktop `ai-engine` into `backend/`; remove desktop-only code; server-side secrets | **done** on SQLite/Chroma. Postgres + pgvector (P2b/P2c) are optional and **not verified** (no Docker/Postgres available) |
+| P2 | Port the desktop `ai-engine` into `backend/`; remove desktop-only code; server-side secrets | **done** on SQLite/Chroma. Postgres + pgvector (P2b/P2c) were dropped in favour of SQLite |
 | P3 | Authentication and multi-tenancy | **done** |
 | P4 | Browser extension over HTTPS | **done** (not exercised in a real browser) |
 | P5 | Cleanup and local delivery | **done**; no CI pipeline by decision |
@@ -65,12 +65,7 @@ Behaviour changes to be aware of:
   `local_task_queue`, processed in the API process. `worker`/`email-worker`
   were removed from `docker-compose.yml`. Move to a separate worker process
   before running more than one API replica.
-- **Not verified:** Postgres. The Docker daemon was not running when this was
-  done, so the image build and an API boot on Postgres have not been tested.
-- **Known gap:** on non-SQLite databases `init_db` runs
-  `create_all` + legacy `ALTER`s and **skips Alembic**; revisions
-  `0002`–`0007` are only applied on SQLite. Postgres needs a real migration
-  path (P2b) before the first deploy.
+- **Database:** SQLite only (WAL, busy timeout). Postgres support was removed.
 - Still desktop-only and slated for removal (P2e): `desktop_security`,
   `--desktop-sidecar` entry point, `keyring` credential store, PyInstaller
   packaging, backup/restore and legacy data migration.

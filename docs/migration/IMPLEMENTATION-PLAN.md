@@ -11,16 +11,16 @@ acceptance check, and lists what it depends on. Status values:
   the web app; `scripts/dev.ps1 -Test` runs all suites.
 - **No GitHub Actions / CI pipeline** for now. The project is in testing; checks
   are run locally.
-- Consequence: SQLite + on-disk Chroma are the supported defaults for this
-  stage. Postgres/pgvector stay optional and are only implemented behind
-  config switches (tasks marked *optional*), without claiming they were run.
+- **Cheapest database:** SQLite (one file, WAL mode, no server) + on-disk Chroma is
+  the only supported storage. Postgres/pgvector were dropped (dependency, code and
+  tasks); `DATABASE_URL` rejects anything but `sqlite+aiosqlite://`.
 
 ## Working rules
 
 - One task per commit; the suite for the area touched must be green before commit.
 - Backend checks: `cd backend && uv run pytest -q`. Frontend checks:
   `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint . && pnpm exec vitest run`.
-- Anything not exercised in this environment (Postgres, a real browser) is
+- Anything not exercised in this environment (a real browser, real Google consent) is
   recorded as **not verified**, never as done.
 - Do not change the desktop repo.
 
@@ -49,21 +49,13 @@ keyring, no PyInstaller, no local backup/migration tooling.
 Not removed here (needed by later tasks): the credential-store *protocol*
 (P2d replaces its implementation), `local_task_queue`, Chroma (P2c).
 
-## P2b — Postgres and migrations (status: optional, deferred; needs a Postgres instance)
+## P2b / P2c — Postgres and pgvector (status: **dropped**)
 
-| ID | Task | Acceptance |
-| --- | --- | --- |
-| P2b-1 | Start a Postgres instance (installed natively) and boot the API against `DATABASE_URL=postgresql+asyncpg://…` | `GET /api/v1/health` returns 200; **record the result** |
-| P2b-2 | Make `init_db` run Alembic on every dialect instead of `create_all` + legacy ALTERs for non-SQLite; fresh Postgres goes `0001 → head` | fresh DB reaches head; second boot is a no-op |
-| P2b-3 | Audit revisions `0002`–`0007` for SQLite-only SQL (batch ops, `PRAGMA`, JSON types) and fix | upgrade/downgrade runs on Postgres in a test marked `postgres` (skipped without `TEST_DATABASE_URL`) |
-
-## P2c — pgvector instead of Chroma (optional, deferred; depends on P2b)
-
-| ID | Task | Acceptance |
-| --- | --- | --- |
-| P2c-1 | Introduce a `VectorStore` protocol in `infrastructure/rag/` matching what `application/rag/service.py` uses from Chroma (add, query with metadata filter, delete by document) | service depends on the protocol, Chroma adapter passes existing `test_rag_*` |
-| P2c-2 | Implement `PgVectorStore` (table with `vector` column + metadata JSONB, cosine index) and select it by `VECTOR_STORE_BACKEND=pgvector\|chroma` | adapter tests against Postgres (`postgres` marker) |
-| P2c-3 | Alembic revision that enables the `vector` extension and creates the table | works on Postgres with the `vector` extension |
+Replaced by the cheaper option: a single SQLite file in WAL mode with a 5 s busy
+timeout (`infrastructure/db/session.py::configure_sqlite`), applied by Alembic on
+startup. All Postgres code paths, `asyncpg`, LISTEN/NOTIFY and the
+SQLite→Postgres script were removed. If a multi-instance deployment is ever
+needed, this is the place to revisit (vector store protocol + a server database).
 
 ## P2d — Server-side secrets (provider API keys, Gmail OAuth) (status: done)
 
@@ -118,6 +110,5 @@ equivalent — filling starts from the panel only.
 
 ## Order of execution
 
-`P2d-1 → P3 → P2d-2/3 → P4 → P5`, then P2b/P2c only if a server deployment
-is decided. P3 starts before the rest of P2d because per-user secrets depend on
+`P2d-1 → P3 → P2d-2/3 → P4 → P5` (all done). P3 starts before the rest of P2d because per-user secrets depend on
 the `user_id` model.

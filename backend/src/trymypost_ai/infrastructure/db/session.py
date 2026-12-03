@@ -4,6 +4,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.engine.url import make_url
@@ -16,6 +17,19 @@ engine = create_async_engine(
     echo=settings.debug,
     future=True,
 )
+
+def configure_sqlite(dbapi_connection, _record) -> None:
+    """Concurrency-friendly settings for the single-file database."""
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
+    finally:
+        cursor.close()
+
+
+event.listen(engine.sync_engine, "connect", configure_sqlite)
 
 AsyncSessionLocal = async_sessionmaker(
     engine,
@@ -30,39 +44,9 @@ class Base(DeclarativeBase):
 
 
 async def _table_columns(conn, table: str) -> set:
-    """Retorna os nomes das colunas de uma tabela, compatível com SQLite e PostgreSQL."""
-    if conn.dialect.name == "postgresql":
-        safe_table = re.sub(r"[^a-zA-Z0-9_]", "", table)
-        result = await conn.exec_driver_sql(
-            f"SELECT column_name FROM information_schema.columns "
-            f"WHERE table_name = '{safe_table}'"
-        )
-        return {row[0] for row in result.fetchall()}
+    """Return the column names of a table."""
     result = await conn.exec_driver_sql(f"PRAGMA table_info({table})")
     return {row[1] for row in result.fetchall()}
-
-
-async def _ensure_postgres_database() -> None:
-    """Cria o database da URL se ele ainda não existir (Postgres)."""
-    url = make_url(settings.database_url)
-    if url.get_backend_name() != "postgresql":
-        return
-    db_name = url.database
-    if not db_name:
-        return
-
-    admin_url = url.set(database="postgres")
-    admin_engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
-    try:
-        safe_name = re.sub(r"[^a-zA-Z0-9_]", "", db_name)
-        async with admin_engine.connect() as conn:
-            exists = await conn.exec_driver_sql(
-                f"SELECT 1 FROM pg_database WHERE datname = '{safe_name}'"
-            )
-            if not exists.fetchone():
-                await conn.exec_driver_sql(f'CREATE DATABASE "{safe_name}"')
-    finally:
-        await admin_engine.dispose()
 
 
 async def get_db() -> AsyncSession:
@@ -237,20 +221,11 @@ async def _migrate_email_generations_table(conn) -> None:
     if "recruiter_email" not in columns:
         await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN recruiter_email VARCHAR(200)")
     if "key_requirements" not in columns:
-        if conn.dialect.name == "postgresql":
-            await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN key_requirements JSON")
-        else:
-            await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN key_requirements TEXT")
+        await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN key_requirements TEXT")
     if "technologies" not in columns:
-        if conn.dialect.name == "postgresql":
-            await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN technologies JSON")
-        else:
-            await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN technologies TEXT")
+        await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN technologies TEXT")
     if "experience_desired" not in columns:
-        if conn.dialect.name == "postgresql":
-            await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN experience_desired JSON")
-        else:
-            await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN experience_desired TEXT")
+        await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN experience_desired TEXT")
     if "location_modality" not in columns:
         await conn.exec_driver_sql("ALTER TABLE email_generations ADD COLUMN location_modality VARCHAR(200)")
     if "salary_info" not in columns:
@@ -299,20 +274,11 @@ async def _migrate_audit_logs_table(conn) -> None:
     if "message" not in columns:
         await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN message TEXT")
     if "request_data" not in columns:
-        if conn.dialect.name == "postgresql":
-            await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN request_data JSON")
-        else:
-            await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN request_data TEXT")
+        await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN request_data TEXT")
     if "response_data" not in columns:
-        if conn.dialect.name == "postgresql":
-            await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN response_data JSON")
-        else:
-            await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN response_data TEXT")
+        await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN response_data TEXT")
     if "error_details" not in columns:
-        if conn.dialect.name == "postgresql":
-            await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN error_details JSON")
-        else:
-            await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN error_details TEXT")
+        await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN error_details TEXT")
     if "duration_ms" not in columns:
         await conn.exec_driver_sql("ALTER TABLE audit_logs ADD COLUMN duration_ms VARCHAR(20)")
     if "correlation_id" not in columns:
@@ -407,16 +373,11 @@ def _run_alembic_upgrade(connection) -> None:
 
 async def init_db() -> None:
     database_url = make_url(settings.database_url)
-    if database_url.get_backend_name() == "sqlite":
-        database_path = database_url.database
-        if database_path and database_path != ":memory:":
-            Path(database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
+    database_path = database_url.database
+    if database_path and database_path != ":memory:":
+        Path(database_path).expanduser().parent.mkdir(parents=True, exist_ok=True)
     Path(settings.media_dir).expanduser().mkdir(parents=True, exist_ok=True)
     Path(settings.vector_store_path).expanduser().mkdir(parents=True, exist_ok=True)
     APP_CACHE_DIR.expanduser().mkdir(parents=True, exist_ok=True)
-    await _ensure_postgres_database()
     async with engine.begin() as conn:
-        if database_url.get_backend_name() == "sqlite":
-            await conn.run_sync(_run_alembic_upgrade)
-        else:
-            await upgrade_legacy_schema(conn)
+        await conn.run_sync(_run_alembic_upgrade)

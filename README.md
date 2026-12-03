@@ -24,15 +24,17 @@ No PowerShell, na raiz do repositório:
 Abra `http://localhost:5173`, crie uma conta e configure o provedor de IA em
 **Configurações**. Para a extensão, siga `extension/README.md`.
 
-Sem `.env`, o backend usa SQLite e Chroma em `backend/.data/`. Copie
-`.env.example` para `.env` para mudar isso.
+O banco é um único arquivo **SQLite** (modo WAL, sem servidor de banco e sem custo)
+e os vetores do RAG ficam em Chroma em disco, ambos em `backend/.data/`. Faça
+backup copiando essa pasta com a API parada. Copie `.env.example` para `.env`
+para mudar caminhos e chaves.
 
 ## Configuração do backend
 
 | Variável | Para quê | Padrão |
 | --- | --- | --- |
 | `TRYMYPOST_DATA_DIR` | Banco SQLite, mídia, vetores, currículos e segredos | `backend/.data` |
-| `DATABASE_URL` | Outro banco (`postgresql+asyncpg://…`, **não verificado**, ver abaixo) | SQLite local |
+| `DATABASE_URL` | Caminho do arquivo SQLite (`sqlite+aiosqlite:///…`); outros bancos são recusados | `<TRYMYPOST_DATA_DIR>/trymypost.sqlite3` |
 | `JWT_SECRET` | Assinatura dos tokens de login. **Defina em qualquer ambiente compartilhado** | gerado em `.data/jwt_secret` |
 | `SECRETS_ENCRYPTION_KEY` | Chave(s) Fernet das chaves de API salvas, mais nova primeiro, separadas por vírgula. **Defina em produção** | gerada em `.data/secrets.key` |
 | `REGISTRATION_OPEN` | `false` fecha novos cadastros | `true` |
@@ -69,6 +71,6 @@ encaminhe `/api` e `/media` para a API, sempre por HTTPS.
 Veja `docs/migration/IMPLEMENTATION-PLAN.md`. Em resumo: frontend, backend,
 autenticação, isolamento por conta, segredos no servidor, Gmail OAuth web e
 extensão via HTTPS estão implementados e cobertos por testes automatizados.
-**Não verificados neste ambiente:** Postgres/pgvector (o código é compatível
-com SQLAlchemy, mas as migrações só rodaram em SQLite), o fluxo real de
-consentimento do Google e a extensão carregada num navegador real.
+**Não verificados neste ambiente:** o fluxo real de consentimento do Google e a
+extensão carregada num navegador real. SQLite atende bem uma instância única;
+para várias réplicas da API seria preciso outro banco (fora do escopo atual).

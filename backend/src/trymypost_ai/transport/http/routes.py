@@ -1546,7 +1546,7 @@ async def delete_job_analysis_history(analysis_id: str, db: AsyncSession = Depen
 
 
 async def _stream_task_events(task_id: str, request: Request):
-    """Stream task progress by polling SQLite, without PostgreSQL LISTEN."""
+    """Stream task progress by polling SQLite."""
     async with AsyncSessionLocal() as db:
         task = await db.get(GenerationTask, task_id)
         if not task:

@@ -199,8 +199,7 @@ async def _setup_test_db(test_db_path):
 def _patch_pipeline(monkeypatch, factory, llm):
     monkeypatch.setattr(jap, "AsyncSessionLocal", factory)
     monkeypatch.setattr(jap, "LLMService", StubLLMService(llm))
-    # notify_task_event real roda: o guard de dialeto do task_events ignora
-    # pg_notify no SQLite (progresso via polling — como em produção local).
+    # notify_task_event real roda: é um no-op (progresso via polling do SQLite).
 
 
 # ---------------------------------------------------------------------------

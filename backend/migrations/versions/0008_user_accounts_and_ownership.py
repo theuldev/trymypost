@@ -59,14 +59,8 @@ def upgrade() -> None:
         if "user_id" in columns:
             continue
         # SQLite cannot add a foreign key with ALTER TABLE; the column plus the
-        # ORM-level scoping is what protects the data there. Other dialects get the FK.
-        if connection.dialect.name == "sqlite":
-            op.add_column(table, Column("user_id", String(36), nullable=True))
-        else:
-            op.add_column(
-                table,
-                Column("user_id", String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=True),
-            )
+        # ORM-level scoping (see infrastructure/db/tenancy.py) protects the data.
+        op.add_column(table, Column("user_id", String(36), nullable=True))
         op.create_index(f"ix_{table}_user_id", table, ["user_id"])
 
 

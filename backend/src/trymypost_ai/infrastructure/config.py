@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 from dotenv import load_dotenv
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 SERVICE_ROOT = Path(__file__).resolve().parents[3]
@@ -30,8 +30,7 @@ class Settings(BaseSettings):
     debug: bool = False
     api_prefix: str = "/api/v1"
 
-    # SQLite is only the zero-config default for local development and tests;
-    # deployments set DATABASE_URL to postgresql+asyncpg://...
+    # SQLite is the supported database: one file, no server, no cost.
     database_url: str = Field(
         default=f"sqlite+aiosqlite:///{(APP_DATA_DIR / 'trymypost.sqlite3').as_posix()}",
         env="DATABASE_URL",
@@ -65,6 +64,13 @@ class Settings(BaseSettings):
     # Public address of this API as the *browser* reaches it; used to build the
     # Gmail OAuth redirect URI that must be registered in the Google OAuth client.
     public_base_url: str = Field(default="http://localhost:8000", env="PUBLIC_BASE_URL")
+
+    @field_validator("database_url")
+    @classmethod
+    def _sqlite_only(cls, value: str) -> str:
+        if not value.startswith("sqlite+aiosqlite:"):
+            raise ValueError("DATABASE_URL must use sqlite+aiosqlite:// (SQLite is the only supported database)")
+        return value
 
     cors_origins: list[str] = [
         "http://localhost:5173",

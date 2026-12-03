@@ -638,7 +638,7 @@ async def _set_task_state(
     progress: Optional[int] = None,
     error: Optional[str] = None,
 ) -> None:
-    """Atualiza a linha da task e publica o novo estado via pg_notify.
+    """Atualiza a linha da task e registra o novo estado (o progresso é lido por polling).
 
     Se a task foi cancelada pelo usuário durante o processamento, levanta
     TaskCancelledError: o pipeline aborta no próximo limite de passo."""
