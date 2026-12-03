@@ -52,9 +52,17 @@ class Settings(BaseSettings):
     # Authentication. JWT_SECRET must be set in any shared deployment; when empty,
     # a random development secret is generated under TRYMYPOST_DATA_DIR.
     jwt_secret: str = Field(default="", env="JWT_SECRET")
+    # Fernet key(s) for stored provider credentials, newest first, comma separated
+    # (generate one with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())").
+    secrets_encryption_key: str = Field(default="", env="SECRETS_ENCRYPTION_KEY")
+    secrets_dir: str = Field(default="", env="SECRETS_DIR")
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60 * 24 * 7
     registration_open: bool = Field(default=True, env="REGISTRATION_OPEN")
+
+    # Public address of this API as the *browser* reaches it; used to build the
+    # Gmail OAuth redirect URI that must be registered in the Google OAuth client.
+    public_base_url: str = Field(default="http://localhost:8000", env="PUBLIC_BASE_URL")
 
     cors_origins: list[str] = [
         "http://localhost:5173",

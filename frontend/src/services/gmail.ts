@@ -31,6 +31,7 @@ export const gmailApi = {
       client_id: clientId,
       client_secret: clientSecret,
     }),
+  redirectUri: () => api.get<{ redirect_uri: string }>('/integrations/gmail/oauth/redirect-uri'),
   oauthStatus: (transactionId: string) =>
     api.get<GmailOAuthStatus>(`/integrations/gmail/oauth/${encodeURIComponent(transactionId)}`),
   cancelOAuth: (transactionId: string) =>

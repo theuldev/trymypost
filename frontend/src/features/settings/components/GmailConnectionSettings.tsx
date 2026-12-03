@@ -17,6 +17,7 @@ export function GmailConnectionSettings({ onDirtyChange }: { onDirtyChange?: (di
   const [busy, setBusy] = useState(false)
   useEffect(() => { onDirtyChange?.(!!clientId || !!clientSecret) }, [clientId, clientSecret, onDirtyChange])
   const [error, setError] = useState('')
+  const [redirectUri, setRedirectUri] = useState('')
   const cancelled = useRef(false)
   const activeTransaction = useRef<string | null>(null)
 
@@ -25,6 +26,7 @@ export function GmailConnectionSettings({ onDirtyChange }: { onDirtyChange?: (di
   }, [t])
 
   useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => { gmailApi.redirectUri().then((value) => setRedirectUri(value.redirect_uri)).catch(() => undefined) }, [])
   useEffect(() => () => {
     cancelled.current = true
     if (activeTransaction.current) void gmailApi.cancelOAuth(activeTransaction.current).catch(() => undefined)
@@ -94,6 +96,7 @@ export function GmailConnectionSettings({ onDirtyChange }: { onDirtyChange?: (di
       ) : (
         <form className="space-y-3" onSubmit={(event) => void connect(event)}>
           <p className="text-xs leading-5 text-surface-600 dark:text-ink-secondary">{t('gmail.setupHint')}</p>
+          {redirectUri && <p className="text-xs leading-5 text-surface-600 dark:text-ink-secondary">{t('gmail.redirectUri')} <code className="break-all rounded bg-surface-100 px-1 py-0.5 dark:bg-elevated" data-testid="gmail-redirect-uri">{redirectUri}</code></p>}
           <div className="space-y-1.5"><Label htmlFor="gmail-client-id" className="text-xs">{t('gmail.clientId')}</Label><Input id="gmail-client-id" autoComplete="off" value={clientId} onChange={setClientId} disabled={busy} /></div>
           <div className="space-y-1.5"><Label htmlFor="gmail-client-secret" className="text-xs">{t('gmail.clientSecret')}</Label><Input id="gmail-client-secret" type="password" autoComplete="new-password" value={clientSecret} onChange={setClientSecret} disabled={busy} /></div>
           <p className="text-[11px] leading-5 text-surface-500 dark:text-ink-secondary">{t('gmail.scopeNotice')}</p>

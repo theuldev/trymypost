@@ -65,13 +65,15 @@ Not removed here (needed by later tasks): the credential-store *protocol*
 | P2c-2 | Implement `PgVectorStore` (table with `vector` column + metadata JSONB, cosine index) and select it by `VECTOR_STORE_BACKEND=pgvector\|chroma` | adapter tests against Postgres (`postgres` marker) |
 | P2c-3 | Alembic revision that enables the `vector` extension and creates the table | works on Postgres with the `vector` extension |
 
-## P2d — Server-side secrets (provider API keys, Gmail OAuth)  (status: next after P3-1)
+## P2d — Server-side secrets (provider API keys, Gmail OAuth) (status: done)
 
-| ID | Task | Acceptance |
+| ID | Task | Result |
 | --- | --- | --- |
-| P2d-1 | `EncryptedDbCredentialStore` implementing the existing `CredentialStore` protocol: Fernet with `SECRETS_ENCRYPTION_KEY` (env), rows in `stored_credentials` | round-trip + wrong-key + rotation tests |
-| P2d-2 | Select the store from config; delete `WindowsCredentialStore` and the `keyring` dependency | no `keyring` in `uv.lock` |
-| P2d-3 | Gmail OAuth for the web: backend `redirect_uri`, callback route, state validation; frontend polls as before | `test_gmail_integration_api` updated; **end-to-end Google consent not verifiable here** |
+| P2d-1 | Encrypted credential store implementing the existing `CredentialStore` protocol | **done** — `EncryptedFileCredentialStore`: Fernet (`SECRETS_ENCRYPTION_KEY`, comma-separated newest-first for rotation), one `<uuid>.enc` file per reference under `SECRETS_DIR` (default `<data>/secrets`). Chosen over a DB table because the protocol is synchronous; references are only readable through the owning account's rows. A dev key is generated under the data dir when none is set (logged as a warning). |
+| P2d-2 | Select the store from config; delete `WindowsCredentialStore` and `keyring` | **done** — `keyring`/`pywin32-ctypes` removed from `uv.lock` |
+| P2d-3 | Gmail OAuth for the web | **done** — per-account transactions, public `GET /integrations/gmail/oauth/callback` (state-checked, single use, runs as the account that started it), `PUBLIC_BASE_URL` builds the redirect URI which the settings screen shows; users bring their own Google *Web application* OAuth client. **Not verified:** a real Google consent round-trip (tests mock Google's endpoints). |
+
+Cross-account test: account B cannot select or delete account A's stored key.
 
 ## P3 — Authentication and multi-tenancy (status: done, except generation quotas)
 

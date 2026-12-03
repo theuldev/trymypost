@@ -173,3 +173,32 @@ def test_each_account_gets_its_own_settings(make_user_client):
 
     assert alice.get(f"{API}/settings").json()["language"] == "en"
     assert bob.get(f"{API}/settings").json()["language"] != "en"
+
+
+def test_provider_keys_are_not_reachable_by_other_accounts(make_user_client, tmp_path, monkeypatch):
+    from trymypost_ai.infrastructure.config import get_settings
+    from trymypost_ai.infrastructure.credentials import CredentialReference, get_credential_store, reset_credential_store
+
+    monkeypatch.setenv("SECRETS_DIR", str(tmp_path / "vault"))
+    get_settings.cache_clear()
+    reset_credential_store()
+    try:
+        alice, bob = make_user_client("alice@example.com"), make_user_client("bob@example.com")
+
+        saved = alice.put(f"{API}/settings", json={"api_key": "alice-provider-key"})
+        assert saved.status_code == 200, saved.text
+        reference = saved.json()["api_key_reference"]
+        assert reference and "alice-provider-key" not in saved.text
+
+        stolen = bob.put(f"{API}/settings/credentials/api_key/select", json={"reference": reference})
+        deleted = bob.delete(f"{API}/settings/credentials/api_key/{reference}")
+
+        assert stolen.status_code == 404
+        assert deleted.status_code == 404
+        assert bob.get(f"{API}/settings").json()["api_key_configured"] is False
+        assert get_credential_store().get(CredentialReference.parse(reference)) == "alice-provider-key"
+        assert alice.get(f"{API}/settings").json()["api_key_configured"] is True
+    finally:
+        monkeypatch.delenv("SECRETS_DIR")
+        get_settings.cache_clear()
+        reset_credential_store()

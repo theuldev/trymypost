@@ -1,17 +1,19 @@
-"""Operating-system credential storage adapters."""
+"""Encrypted storage for provider credentials and OAuth tokens."""
 
 from .store import (
     CredentialReference,
     CredentialStore,
     CredentialStoreError,
-    WindowsCredentialStore,
+    EncryptedFileCredentialStore,
     get_credential_store,
+    reset_credential_store,
 )
 
 __all__ = [
     "CredentialReference",
     "CredentialStore",
     "CredentialStoreError",
-    "WindowsCredentialStore",
+    "EncryptedFileCredentialStore",
     "get_credential_store",
+    "reset_credential_store",
 ]

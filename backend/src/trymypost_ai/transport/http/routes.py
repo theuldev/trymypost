@@ -12,7 +12,8 @@ import uuid
 from dataclasses import asdict
 from pydantic import SecretStr
 
-from trymypost_ai.infrastructure.db.tenancy import singleton_id
+from trymypost_ai.infrastructure.db.tenancy import require_current_user_id, singleton_id
+from trymypost_ai.transport.http.gmail_oauth_routes import gmail_redirect_uri
 from trymypost_ai.infrastructure.config import get_settings as get_app_settings
 from trymypost_ai.infrastructure.provider_errors import classify_provider_error
 from trymypost_ai.infrastructure.candidate_resume import store_resume, resume_chunk, remove_resume, registered_resume
@@ -196,11 +197,16 @@ async def get_gmail_connection(db: AsyncSession = Depends(get_db)):
     return {"connected": bool(connection), "email": connection.email if connection else None}
 
 
+@router.get("/integrations/gmail/oauth/redirect-uri")
+async def get_gmail_redirect_uri():
+    return {"redirect_uri": gmail_redirect_uri()}
+
+
 @router.post("/integrations/gmail/oauth/start")
 async def start_gmail_oauth(request: GmailOAuthStartRequest):
     try:
         transaction_id, authorization_url = await gmail_oauth_manager.start(
-            request.client_id, request.client_secret
+            require_current_user_id(), request.client_id, request.client_secret, gmail_redirect_uri()
         )
     except ValueError:
         raise HTTPException(status_code=422, detail="oauth_client_not_configured") from None
@@ -211,12 +217,12 @@ async def start_gmail_oauth(request: GmailOAuthStartRequest):
 
 @router.get("/integrations/gmail/oauth/{transaction_id}")
 async def get_gmail_oauth_status(transaction_id: str):
-    return gmail_oauth_manager.status(transaction_id)
+    return gmail_oauth_manager.status(require_current_user_id(), transaction_id)
 
 
 @router.post("/integrations/gmail/oauth/{transaction_id}/cancel")
 async def cancel_gmail_oauth(transaction_id: str):
-    await gmail_oauth_manager.cancel(transaction_id)
+    await gmail_oauth_manager.cancel(require_current_user_id(), transaction_id)
     return {"status": "cancelled"}
 
 

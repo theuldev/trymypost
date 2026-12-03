@@ -1,9 +1,12 @@
 import os
+import tempfile
 
 import pytest
 
 # Must be set before the settings are first read.
 os.environ.setdefault("JWT_SECRET", "test-only-secret-not-for-production-use")
+# Keep test runs out of the developer's real data directory and secrets.
+os.environ.setdefault("TRYMYPOST_DATA_DIR", tempfile.mkdtemp(prefix="trymypost-tests-"))
 
 
 @pytest.fixture

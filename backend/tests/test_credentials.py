@@ -1,79 +1,44 @@
 from __future__ import annotations
 
 import logging
-import os
-import sys
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 
-from trymypost_ai.infrastructure.credentials import store as credential_store_module
+from trymypost_ai.infrastructure.config import get_settings
 from trymypost_ai.infrastructure.credentials import (
     CredentialReference,
     CredentialStoreError,
-    WindowsCredentialStore,
+    EncryptedFileCredentialStore,
+    get_credential_store,
+    reset_credential_store,
 )
+from trymypost_ai.infrastructure.credentials import store as store_module
+
+KEY = Fernet.generate_key().decode()
 
 
-class FakeWindowsVault:
-    def __init__(self) -> None:
-        self.values: dict[tuple[str, str], str] = {}
-        self.error: Exception | None = None
-
-    def set_password(self, service: str, account: str, password: str) -> None:
-        if self.error:
-            raise self.error
-        self.values[(service, account)] = password
-
-    def get_password(self, service: str, account: str) -> str | None:
-        if self.error:
-            raise self.error
-        return self.values.get((service, account))
-
-    def delete_password(self, service: str, account: str) -> None:
-        if self.error:
-            raise self.error
-        self.values.pop((service, account), None)
+def _store(tmp_path: Path, *keys: str) -> EncryptedFileCredentialStore:
+    return EncryptedFileCredentialStore(tmp_path / "secrets", list(keys) or [KEY])
 
 
-class InsecureBackend:
-    def set_password(self, service: str, account: str, password: str) -> None:
-        pass
-
-    def get_password(self, service: str, account: str) -> str | None:
-        return None
-
-    def delete_password(self, service: str, account: str) -> None:
-        pass
-
-
-def _store(backend: FakeWindowsVault | None = None) -> tuple[WindowsCredentialStore, FakeWindowsVault]:
-    selected_backend = backend or FakeWindowsVault()
-    return (
-        WindowsCredentialStore(
-            selected_backend,
-            expected_backend_type=FakeWindowsVault,
-        ),
-        selected_backend,
-    )
-
-
-def test_set_get_replace_and_delete_uses_opaque_reference() -> None:
-    store, backend = _store()
+def test_set_get_replace_and_delete_uses_opaque_reference(tmp_path: Path) -> None:
+    store = _store(tmp_path)
     reference = CredentialReference.new()
-    assert UUID(str(reference))
 
+    assert isinstance(reference.value, UUID)
     store.set(reference, "first-secret")
     assert store.get(reference) == "first-secret"
-    store.replace(reference, "replacement-secret")
-    assert store.get(reference) == "replacement-secret"
+    store.replace(reference, "second-secret")
+    assert store.get(reference) == "second-secret"
     store.delete(reference)
     assert store.get(reference) is None
-    assert backend.values == {}
 
 
-def test_missing_entry_is_none_and_delete_is_idempotent() -> None:
-    store, _ = _store()
+def test_missing_entry_is_none_and_delete_is_idempotent(tmp_path: Path) -> None:
+    store = _store(tmp_path)
     reference = CredentialReference.new()
 
     assert store.get(reference) is None
@@ -81,76 +46,105 @@ def test_missing_entry_is_none_and_delete_is_idempotent() -> None:
     store.delete(reference)
 
 
-@pytest.mark.parametrize("operation", ["set", "get", "delete"])
-def test_backend_errors_are_sanitized_and_never_logged(
-    caplog: pytest.LogCaptureFixture,
-    operation: str,
+def test_secrets_are_encrypted_at_rest(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    reference = CredentialReference.new()
+
+    store.set(reference, "plaintext-marker-value")
+
+    files = list((tmp_path / "secrets").iterdir())
+    assert [file.name for file in files] == [f"{reference}.enc"]
+    assert b"plaintext-marker-value" not in files[0].read_bytes()
+
+
+def test_a_different_key_cannot_read_the_secret_and_errors_are_sanitized(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    store, backend = _store()
     reference = CredentialReference.new()
-    backend.error = RuntimeError("backend echoed secret-marker-do-not-log")
+    _store(tmp_path).set(reference, "plaintext-marker-value")
 
     with caplog.at_level(logging.DEBUG):
         with pytest.raises(CredentialStoreError) as error:
-            if operation == "set":
-                store.set(reference, "secret-marker-do-not-log")
-            elif operation == "get":
-                store.get(reference)
-            else:
-                store.delete(reference)
+            _store(tmp_path, Fernet.generate_key().decode()).get(reference)
 
-    assert "secret-marker-do-not-log" not in str(error.value)
-    assert "secret-marker-do-not-log" not in caplog.text
-    assert error.value.__cause__ is None
+    assert "plaintext-marker-value" not in str(error.value) + caplog.text
 
 
-def test_rejects_missing_default_keyring_backend(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        credential_store_module,
-        "_load_default_backend",
-        lambda: (None, FakeWindowsVault),
-    )
-    with pytest.raises(CredentialStoreError):
-        WindowsCredentialStore()
-
-
-def test_rejects_unrecognized_keyring_backend() -> None:
-    with pytest.raises(CredentialStoreError):
-        WindowsCredentialStore(
-            InsecureBackend(),
-            expected_backend_type=FakeWindowsVault,
-        )
-
-
-def test_rejects_invalid_reference_and_empty_secret() -> None:
-    store, _ = _store()
-    with pytest.raises(ValueError):
-        CredentialReference.parse("provider-name-is-not-an-opaque-id")
-    with pytest.raises(ValueError):
-        store.set(CredentialReference(uuid4()), "")
-
-
-@pytest.mark.skipif(
-    sys.platform != "win32"
-    or os.environ.get("TRYMYPOST_RUN_WINDOWS_CREDENTIAL_TEST") != "1",
-    reason="requires an explicit disposable Windows Credential Manager integration run",
-)
-def test_windows_credential_manager_round_trip_and_cleanup() -> None:
-    import keyring
-    from keyring.backends.Windows import WinVaultKeyring
-
-    assert type(keyring.get_keyring()) is WinVaultKeyring
-    store = WindowsCredentialStore()
+def test_key_rotation_reads_old_secrets_and_writes_with_the_new_key(tmp_path: Path) -> None:
+    old_key, new_key = Fernet.generate_key().decode(), Fernet.generate_key().decode()
     reference = CredentialReference.new()
-    first_value = f"temporary-integration-value-{uuid4()}"
-    replacement_value = f"temporary-integration-replacement-{uuid4()}"
+    _store(tmp_path, old_key).set(reference, "rotating-secret")
 
+    rotated = _store(tmp_path, new_key, old_key)
+    assert rotated.get(reference) == "rotating-secret"
+    rotated.replace(reference, "rotating-secret")
+
+    assert _store(tmp_path, new_key).get(reference) == "rotating-secret"
+
+
+def test_corrupted_files_raise_a_sanitized_error(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    reference = CredentialReference.new()
+    store.set(reference, "secret")
+    (tmp_path / "secrets" / f"{reference}.enc").write_bytes(b"not a fernet token")
+
+    with pytest.raises(CredentialStoreError):
+        store.get(reference)
+
+
+def test_rejects_invalid_reference_empty_secret_and_bad_keys(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+
+    with pytest.raises(ValueError):
+        CredentialReference.parse("../../etc/passwd")
+    with pytest.raises(ValueError):
+        store.set("not-a-reference", "secret")  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        store.set(CredentialReference.new(), "")
+    with pytest.raises(CredentialStoreError):
+        EncryptedFileCredentialStore(tmp_path, ["not-a-valid-key"])
+    with pytest.raises(CredentialStoreError):
+        EncryptedFileCredentialStore(tmp_path, [])
+
+
+def test_default_store_uses_the_configured_key_and_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SECRETS_ENCRYPTION_KEY", KEY)
+    monkeypatch.setenv("SECRETS_DIR", str(tmp_path / "vault"))
+    get_settings.cache_clear()
+    reset_credential_store()
     try:
-        store.set(reference, first_value)
-        assert store.get(reference) == first_value
-        store.replace(reference, replacement_value)
-        assert store.get(reference) == replacement_value
-    finally:
-        store.delete(reference)
+        reference = CredentialReference.new()
+        get_credential_store().set(reference, "configured-secret")
 
-    assert store.get(reference) is None
+        assert (tmp_path / "vault" / f"{reference}.enc").is_file()
+        assert EncryptedFileCredentialStore(tmp_path / "vault", [KEY]).get(reference) == "configured-secret"
+    finally:
+        monkeypatch.delenv("SECRETS_ENCRYPTION_KEY")
+        monkeypatch.delenv("SECRETS_DIR")
+        get_settings.cache_clear()
+        reset_credential_store()
+
+
+def test_a_development_key_is_generated_once_when_none_is_configured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SECRETS_ENCRYPTION_KEY", raising=False)
+    get_settings.cache_clear()
+    try:
+        first = store_module._load_keys(get_settings(), tmp_path)
+        second = store_module._load_keys(get_settings(), tmp_path)
+
+        assert first == second and len(first) == 1
+        assert (tmp_path / "secrets.key").read_text(encoding="utf-8").strip() == first[0]
+        Fernet(first[0])  # a valid key
+    finally:
+        get_settings.cache_clear()
+
+
+def test_an_unrelated_reference_is_not_readable(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.set(CredentialReference.new(), "someone-elses-secret")
+
+    assert store.get(CredentialReference(uuid4())) is None
