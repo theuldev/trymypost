@@ -63,12 +63,30 @@ export function getApiFetchHeaders(): Headers {
   return headers
 }
 
+const AUTH_TOKEN_KEY = 'auth_token'
+
 export function getAuthToken(): string | null {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem('auth_token')
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(AUTH_TOKEN_KEY)
   } catch {
     return null
   }
+}
+
+export function setAuthToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(AUTH_TOKEN_KEY, token)
+    else localStorage.removeItem(AUTH_TOKEN_KEY)
+  } catch {
+    /* Storage can be unavailable (private mode); the session then lasts until reload. */
+  }
+}
+
+let unauthorizedHandler: (() => void) | null = null
+
+/** Called when the API rejects a signed-in request with 401 (expired or revoked token). */
+export function onUnauthorized(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
 }
 
 export function resolveMediaUrl(path: string): string {
@@ -97,6 +115,21 @@ class ApiClient {
       if (token) config.headers.Authorization = `Bearer ${token}`
       return config
     })
+
+    this.client.interceptors.response.use(
+      (response) => response,
+      (error: unknown) => {
+        if (
+          axios.isAxiosError(error) &&
+          error.response?.status === 401 &&
+          getAuthToken() &&
+          !String(error.config?.url ?? '').includes('/auth/')
+        ) {
+          unauthorizedHandler?.()
+        }
+        return Promise.reject(error)
+      },
+    )
   }
 
   async get<T>(url: string, params?: object, options?: ApiRequestOptions) {

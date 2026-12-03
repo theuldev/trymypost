@@ -2,6 +2,7 @@ import type { Ref } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, Plus, SquarePen } from "@/components/ui/icons"
 import { useUIStore } from '@/store'
+import { useAuthStore } from '@/features/auth/authStore'
 import { useTranslation } from '@/i18n'
 import { useHistoryNavigation } from '@/hooks/useHistoryNavigation'
 import { useWorkspace } from '@/features/workspace/WorkspaceContext'
@@ -25,6 +26,8 @@ export function Header({
   onDrawerToggle,
 }: HeaderProps) {
   const { darkMode, toggleDarkMode } = useUIStore()
+  const user = useAuthStore((state) => state.user)
+  const signOut = useAuthStore((state) => state.signOut)
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const history = useHistoryNavigation()
@@ -111,7 +114,18 @@ export function Header({
         </Link></>}
       </div>
 
-      <div className="flex items-center gap-2"><button
+      <div className="flex items-center gap-2">
+      {user && (
+        <>
+          <span className="hidden max-w-[12rem] truncate text-xs text-surface-600 dark:text-ink-secondary sm:inline" title={user.email}>
+            {user.display_name || user.email}
+          </span>
+          <button type="button" onClick={signOut} className="chrome-icon px-2 text-xs">
+            {t('auth.signOut')}
+          </button>
+        </>
+      )}
+      <button
         type="button"
         onClick={toggleDarkMode}
         className="chrome-icon"

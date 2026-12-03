@@ -2,6 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
+import { useAuthStore } from "@/features/auth/authStore";
+
+vi.mock("@/services/auth", () => ({
+  authApi: {
+    me: vi.fn(async () => ({ id: "user-1", email: "ana@example.com", display_name: "Ana" })),
+  },
+}));
 
 vi.mock("@/services/posts", () => ({
   settingsApi: {
@@ -12,6 +19,8 @@ vi.mock("@/services/posts", () => ({
 describe("migrated application routes", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.localStorage.setItem("auth_token", "test-token");
+    useAuthStore.setState({ status: "checking", user: null });
     window.history.replaceState(null, '', '/');
   });
 

@@ -73,7 +73,7 @@ Not removed here (needed by later tasks): the credential-store *protocol*
 | P2d-2 | Select the store from config; delete `WindowsCredentialStore` and the `keyring` dependency | no `keyring` in `uv.lock` |
 | P2d-3 | Gmail OAuth for the web: backend `redirect_uri`, callback route, state validation; frontend polls as before | `test_gmail_integration_api` updated; **end-to-end Google consent not verifiable here** |
 
-## P3 — Authentication and multi-tenancy (status: backend done, frontend next)
+## P3 — Authentication and multi-tenancy (status: done, except generation quotas)
 
 Implemented with own e-mail/password + JWT (argon2 hashes, HS256 tokens). If a
 managed provider is chosen later, only `auth_service`/`tokens` change; the
@@ -86,7 +86,7 @@ tenancy layer is independent of how users sign in.
 | P3-3 | Scope every repository/query by `user_id`; scope the vector store by `user_id` | **done** — every router except health/register/login requires a token; Chroma chunks carry `user_id`; `"primary"` singleton keys are per user. Isolation tests: `test_tenancy.py`, `test_rag_tenancy.py`. Known gaps: `/media` static files are public (unguessable names); Gmail OAuth completion runs outside a user context (P2d-3) |
 | P3-4 | Task queue scoped per user; SSE events authorised per task owner | **done** — runner executes each task as its owner; task lookups are ORM-scoped |
 | P3-5 | Rate limits and per-user quotas on generation endpoints | login/register limited (in-process); generation quotas **not started** |
-| P3-6 | Frontend: login/register pages, token storage, 401 handling, route guard | vitest + typecheck |
+| P3-6 | Frontend: login/register pages, token storage, 401 handling, route guard | **done** — `features/auth` (AuthGate, LoginPage, authStore), sign-out in the header, query cache cleared on sign-out/account change; 221 frontend tests, tsc and eslint green |
 
 ## P4 — Extension over HTTPS
 

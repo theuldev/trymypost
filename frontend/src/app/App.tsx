@@ -5,6 +5,7 @@ import { useUIStore } from "@/store";
 import { settingsApi } from "@/services/posts";
 import { ToastContainer } from "@/components/ui/Toast";
 import { applyTheme } from "@/platform/theme";
+import { AuthGate } from "@/features/auth/AuthGate";
 
 const TabbedWorkspace = lazy(() => import('@/features/workspace/TabbedWorkspace').then(module => ({ default: module.TabbedWorkspace })));
 
@@ -39,7 +40,9 @@ export function App() {
 
   return (
     <>
-      <ApplicationRoutes />
+      <AuthGate>
+        <ApplicationRoutes />
+      </AuthGate>
       <ToastContainer toasts={toasts} onRemove={removeToast} />
     </>
   );

@@ -15,6 +15,7 @@ import { auditDict } from "@/features/audit/i18n";
 import { jobAnalysisDict } from "@/features/job-analysis/i18n";
 import { resumeEvaluationDict } from "@/features/resume-evaluation/i18n";
 import { resumeContextDict } from '@/features/resume-evaluation/contextI18n';
+import { authDict } from '@/features/auth/i18n';
 
 export type AppLanguage = "pt-BR" | "en-US";
 
@@ -37,6 +38,7 @@ const translations: TranslationDict = {
     ...jobAnalysisDict["pt-BR"],
     ...resumeEvaluationDict["pt-BR"],
     ...resumeContextDict['pt-BR'],
+    ...authDict['pt-BR'],
   },
   "en-US": {
     ...layoutDict["en-US"],
@@ -54,6 +56,7 @@ const translations: TranslationDict = {
     ...jobAnalysisDict["en-US"],
     ...resumeEvaluationDict["en-US"],
     ...resumeContextDict['en-US'],
+    ...authDict['en-US'],
   },
 };
 
