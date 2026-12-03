@@ -4,8 +4,9 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, update
 
@@ -19,6 +20,7 @@ from trymypost_ai.application.services.job_application_pipeline_service import (
     run_job_application_pipeline,
 )
 from trymypost_ai.application.posts.worker import run_generation_pipeline
+from trymypost_ai.application.tasks.local_task_queue import TaskLimitExceeded
 from trymypost_ai.application.tasks.local_task_runner import LocalTaskRunner
 from trymypost_ai.infrastructure.config import get_settings
 from trymypost_ai.infrastructure.db.session import (
@@ -110,6 +112,11 @@ app = FastAPI(
     redoc_url="/redoc" if settings.debug else None,
     openapi_url="/openapi.json" if settings.debug else None,
 )
+
+@app.exception_handler(TaskLimitExceeded)
+async def task_limit_exceeded(_request: Request, _error: TaskLimitExceeded):
+    return JSONResponse(status_code=429, content={"detail": "too_many_active_tasks"}, headers={"Retry-After": "30"})
+
 
 app.add_middleware(
     CORSMiddleware,

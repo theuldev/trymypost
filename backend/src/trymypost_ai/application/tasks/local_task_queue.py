@@ -1,11 +1,17 @@
-"""SQLite-persisted task queue for the single-user desktop runtime."""
+"""Database-persisted task queue, drained by the in-process task runner."""
 
 import uuid
 
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from trymypost_ai.infrastructure.config import get_settings
 from trymypost_ai.infrastructure.db.models.post import GenerationTask, PostStatus
+from trymypost_ai.infrastructure.db.tenancy import get_current_user_id
+
+
+class TaskLimitExceeded(Exception):
+    """The account already has the maximum number of unfinished tasks."""
 
 
 async def enqueue_task(
@@ -13,6 +19,19 @@ async def enqueue_task(
     task_type: str,
     input_data: dict,
 ) -> str:
+    user_id = get_current_user_id()
+    limit = get_settings().max_active_tasks_per_user
+    if user_id is not None and limit > 0:
+        active = await db.scalar(
+            select(func.count())
+            .select_from(GenerationTask)
+            .where(
+                GenerationTask.user_id == user_id,
+                GenerationTask.status.in_([PostStatus.PENDING, PostStatus.PROCESSING]),
+            )
+        )
+        if (active or 0) >= limit:
+            raise TaskLimitExceeded(limit)
     task_id = str(uuid.uuid4())
     db.add(
         GenerationTask(

@@ -3,6 +3,7 @@ type Translate = (key: string) => string
 const errorKeys: Record<string, string> = {
   provider_missing_credentials: 'serviceError.missingCredentials',
   provider_rate_limited: 'serviceError.rateLimited',
+  too_many_active_tasks: 'serviceError.tooManyTasks',
   provider_unavailable: 'serviceError.providerUnavailable',
   provider_rejected: 'serviceError.providerRejected',
   local_storage_unavailable: 'serviceError.localStorageUnavailable',

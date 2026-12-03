@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60 * 24 * 7
     registration_open: bool = Field(default=True, env="REGISTRATION_OPEN")
+    # Unfinished generation tasks one account may have at once (0 = unlimited).
+    max_active_tasks_per_user: int = Field(default=3, env="MAX_ACTIVE_TASKS_PER_USER")
 
     # Public address of this API as the *browser* reaches it; used to build the
     # Gmail OAuth redirect URI that must be registered in the Google OAuth client.

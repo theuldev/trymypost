@@ -202,3 +202,39 @@ def test_provider_keys_are_not_reachable_by_other_accounts(make_user_client, tmp
         monkeypatch.delenv("SECRETS_DIR")
         get_settings.cache_clear()
         reset_credential_store()
+
+
+def test_an_account_cannot_queue_unlimited_tasks_and_others_are_unaffected(make_user_client, monkeypatch):
+    from trymypost_ai.infrastructure.config import get_settings
+
+    monkeypatch.setenv("MAX_ACTIVE_TASKS_PER_USER", "2")
+    get_settings.cache_clear()
+    try:
+        alice, bob = make_user_client("alice@example.com"), make_user_client("bob@example.com")
+        body = {"job_description": "x" * 60}
+
+        assert alice.post(f"{API}/emails/generate", json=body).status_code == 200
+        assert alice.post(f"{API}/emails/generate", json=body).status_code == 200
+        blocked = alice.post(f"{API}/emails/generate", json=body)
+
+        assert blocked.status_code == 429
+        assert blocked.json() == {"detail": "too_many_active_tasks"}
+        assert blocked.headers["retry-after"] == "30"
+        assert bob.post(f"{API}/emails/generate", json=body).status_code == 200
+    finally:
+        monkeypatch.delenv("MAX_ACTIVE_TASKS_PER_USER")
+        get_settings.cache_clear()
+
+
+def test_a_limit_of_zero_disables_the_task_quota(make_user_client, monkeypatch):
+    from trymypost_ai.infrastructure.config import get_settings
+
+    monkeypatch.setenv("MAX_ACTIVE_TASKS_PER_USER", "0")
+    get_settings.cache_clear()
+    try:
+        alice = make_user_client("alice@example.com")
+        statuses = {alice.post(f"{API}/emails/generate", json={"job_description": "x" * 60}).status_code for _ in range(5)}
+        assert statuses == {200}
+    finally:
+        monkeypatch.delenv("MAX_ACTIVE_TASKS_PER_USER")
+        get_settings.cache_clear()

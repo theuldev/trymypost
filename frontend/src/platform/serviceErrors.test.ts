@@ -7,6 +7,7 @@ describe('getServiceErrorMessage', () => {
   it('maps provider error codes to localized retry guidance', () => {
     expect(getServiceErrorMessage('provider_missing_credentials', translate)).toBe('serviceError.missingCredentials')
     expect(getServiceErrorMessage('provider_rate_limited', translate)).toBe('serviceError.rateLimited')
+    expect(getServiceErrorMessage('too_many_active_tasks', translate)).toBe('serviceError.tooManyTasks')
     expect(getServiceErrorMessage('provider_unavailable', translate)).toBe('serviceError.providerUnavailable')
     expect(getServiceErrorMessage('provider_rejected', translate)).toBe('serviceError.providerRejected')
     expect(getServiceErrorMessage('local_storage_unavailable', translate)).toBe('serviceError.localStorageUnavailable')

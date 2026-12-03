@@ -9,19 +9,21 @@ Chrome extension). This repository is the web product we are returning to.
 | Topic | Decision |
 | --- | --- |
 | Repository | Work in this repo (`trymypost`), branch `migration/web` |
-| Backend hosting | Multi-user server (Postgres, pgvector, workers, object storage) |
+| Backend hosting | Multi-user server; for now SQLite + Chroma on disk, Postgres optional later (no Docker, no CI) |
 | Extension transport | Direct HTTPS to the web API with a user token; no Native Messaging |
-| Auth | **Open** — default assumption is e-mail + password with JWT; revisit before P3 |
+| Auth | E-mail + password with JWT (argon2); a managed provider can replace `auth_service`/`tokens` later |
 
 ## Phases
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| P1 | Port the desktop React frontend into `frontend/` and remove Tauri | **done** (typecheck, lint and 211 tests green) |
-| P2 | Port the desktop `ai-engine` features into `backend/` (resume analysis, business mode, job recommendations); SQLite → Postgres, Chroma → pgvector, `keyring` → server-side encrypted secrets | **in progress** — P2a done: `ai-engine` imported as `backend/` (362 tests green on SQLite), Dockerfile/compose updated. Remaining: P2b Postgres verification and Alembic on Postgres, P2c pgvector, P2d server-side secrets. P2e (remove desktop-only modules) is done |
-| P3 | Authentication and multi-tenancy: users, `user_id` on every table, per-user RAG isolation, rate limits | not started |
-| P4 | Browser extension: replace Native Messaging/named pipe with HTTPS + token login; CORS and `host_permissions` review | not started |
-| P5 | Cleanup and deploy: production Dockerfiles, web CI, remove desktop-only docs | not started |
+| P1 | Port the desktop React frontend into `frontend/` and remove Tauri | **done** |
+| P2 | Port the desktop `ai-engine` into `backend/`; remove desktop-only code; server-side secrets | **done** on SQLite/Chroma. Postgres + pgvector (P2b/P2c) are optional and **not verified** (no Docker/Postgres available) |
+| P3 | Authentication and multi-tenancy | **done** |
+| P4 | Browser extension over HTTPS | **done** (not exercised in a real browser) |
+| P5 | Cleanup and local delivery | **done**; no CI pipeline by decision |
+
+See `IMPLEMENTATION-PLAN.md` for task-level status and `README.md` for how to run it.
 
 ## P1 notes (frontend)
 

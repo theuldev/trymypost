@@ -6,29 +6,29 @@ export const WORKSPACE_STORAGE_KEY = 'trymypost-workspace-v1'
 export function readWorkspaceMetadata() {
   try { return localStorage.getItem(WORKSPACE_STORAGE_KEY) } catch { return null }
 }
-export function browserPath(hash: boolean) {
-  return hash ? window.location.hash.slice(1) || '/' : `${window.location.pathname}${window.location.search}${window.location.hash}`
+export function browserPath() {
+  return `${window.location.pathname}${window.location.search}${window.location.hash}`
 }
-function address(workspace: Workspace, hash: boolean) {
+function address(workspace: Workspace) {
   const state = workspace.getState()
   const location = workspace.current(state.activeId)
-  return { url: `${hash ? '#' : ''}${createPath(location)}`, marker: { tabId: state.activeId, key: location.key } }
+  return { url: createPath(location), marker: { tabId: state.activeId, key: location.key } }
 }
-export function useBrowserNavigation(workspace: Workspace, state: WorkspaceState, hash: boolean) {
+export function useBrowserNavigation(workspace: Workspace, state: WorkspaceState) {
   const position = useRef<number>(Number.isInteger(window.history.state?.workspace?.position) ? window.history.state.workspace.position : 0)
   const traversal = useRef<{ position: number; complete: () => void } | null>(null)
   useLayoutEffect(() => {
     if (traversal.current) return
-    const { url, marker } = address(workspace, hash)
+    const { url, marker } = address(workspace)
     const current = window.history.state?.workspace
-    if (current?.tabId === marker.tabId && current?.key === marker.key && browserPath(hash) === createPath(workspace.current(state.activeId))) return
+    if (current?.tabId === marker.tabId && current?.key === marker.key && browserPath() === createPath(workspace.current(state.activeId))) return
     // A background completion may be batched after an active navigation. Always
     // compare the active location, rather than trusting only the last action.
     const action = state.sourceId === state.activeId ? state.transition : 'push'
     const method = action === 'push' || action === 'pop' ? 'pushState' : 'replaceState'
     if (method === 'pushState') position.current++
     window.history[method]({ workspace: { ...marker, position: position.current } }, '', url)
-  }, [workspace, state.revision, state.activeId, state.sourceId, state.transition, hash])
+  }, [workspace, state.revision, state.activeId, state.sourceId, state.transition])
 
   useEffect(() => {
     try { localStorage.setItem(WORKSPACE_STORAGE_KEY, serializeWorkspace(state)) } catch { /* Private mode or a full disk must not disable tabs. */ }
@@ -49,7 +49,7 @@ export function useBrowserNavigation(workspace: Workspace, state: WorkspaceState
       }
       const currentState = workspace.getState()
       const currentTab = currentState.tabs.find(tab => tab.id === currentState.activeId)!
-      const path = browserPath(hash)
+      const path = browserPath()
       if (marker?.tabId === currentTab.id && marker?.key === tabLocation(currentTab).key && path === createPath(tabLocation(currentTab))) return
       const proceed = () => {
         if (typeof marker?.tabId === 'string' && typeof marker.key === 'string' && workspace.restoreEntry(marker.tabId, marker.key)) return
@@ -68,7 +68,7 @@ export function useBrowserNavigation(workspace: Workspace, state: WorkspaceState
           window.history.go(originalPosition - targetPosition)
         } else {
           // Unmarked entries predate this workspace session.
-          const { url, marker: oldMarker } = address(workspace, hash)
+          const { url, marker: oldMarker } = address(workspace)
           window.history.replaceState({ workspace: { ...oldMarker, position: position.current } }, '', url)
           block(proceed)
         }
@@ -78,10 +78,8 @@ export function useBrowserNavigation(workspace: Workspace, state: WorkspaceState
       }
     }
     window.addEventListener('popstate', onPop)
-    if (hash) window.addEventListener('hashchange', onPop)
     return () => {
       window.removeEventListener('popstate', onPop)
-      window.removeEventListener('hashchange', onPop)
     }
-  }, [workspace, hash])
+  }, [workspace])
 }

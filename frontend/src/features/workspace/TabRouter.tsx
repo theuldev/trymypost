@@ -10,15 +10,15 @@ function registerTabBlocker(blocker: WorkspaceTab['blocker'], block: NavigationB
   return () => { if (blocker.current === block) blocker.current = null }
 }
 
-export function TabRouter({ workspace, tab, active = true, hash = false, children }: { workspace: Workspace; tab: WorkspaceTab; active?: boolean; hash?: boolean; children: ReactNode }) {
+export function TabRouter({ workspace, tab, active = true, children }: { workspace: Workspace; tab: WorkspaceTab; active?: boolean; children: ReactNode }) {
   const blocker = tab.blocker
   const registerBlocker = useCallback((block: NavigationBlocker) => registerTabBlocker(blocker, block), [blocker])
   const navigator = useMemo<Navigator>(() => ({
-    createHref: to => `${hash ? '#' : ''}${typeof to === 'string' ? to : createPath(to)}`,
+    createHref: to => (typeof to === 'string' ? to : createPath(to)),
     push: (to, state) => workspace.navigate(tab.id, to, state),
     replace: (to, state) => workspace.navigate(tab.id, to, state, true),
     go: delta => workspace.go(tab.id, delta),
-  }), [workspace, tab.id, hash])
+  }), [workspace, tab.id])
   const history = {
     canGoBack: tab.index > 0,
     canGoForward: tab.index < tab.entries.length - 1,

@@ -140,10 +140,10 @@ describe('functional workspace', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(1)
   })
 
-  it.each([false])('preserves destinations when dirty native history is cancelled (hash=%s)', async hash => {
-    window.history.replaceState(null, '', hash ? '/#/playground' : '/playground')
+  it('preserves destinations when dirty native history is cancelled', async () => {
+    window.history.replaceState(null, '', '/playground')
     render(<TabbedWorkspace />)
-    const path = () => hash ? window.location.hash.slice(1) : window.location.pathname
+    const path = () => window.location.pathname
     fireEvent.click(within(panel()).getByRole('button', { name: 'Settings page' }))
     fireEvent.click(within(panel()).getByRole('button', { name: 'Email page' }))
     fireEvent.click(within(panel()).getByRole('button', { name: 'Mark dirty' }))

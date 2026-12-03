@@ -75,7 +75,7 @@ Not removed here (needed by later tasks): the credential-store *protocol*
 
 Cross-account test: account B cannot select or delete account A's stored key.
 
-## P3 — Authentication and multi-tenancy (status: done, except generation quotas)
+## P3 — Authentication and multi-tenancy (status: done)
 
 Implemented with own e-mail/password + JWT (argon2 hashes, HS256 tokens). If a
 managed provider is chosen later, only `auth_service`/`tokens` change; the
@@ -87,7 +87,7 @@ tenancy layer is independent of how users sign in.
 | P3-2 | `get_current_user` dependency; `user_id` FK on every user-owned table (posts, edits, usage, topics, emails, job analyses/applications, candidate profile, rag documents, business, credentials, app settings, audit logs) with an Alembic revision (`0008`) | **done** — enforced centrally by `infrastructure/db/tenancy.py` (ORM filter + stamping) instead of per-query edits; legacy rows stay ownerless/invisible (no backfill) |
 | P3-3 | Scope every repository/query by `user_id`; scope the vector store by `user_id` | **done** — every router except health/register/login requires a token; Chroma chunks carry `user_id`; `"primary"` singleton keys are per user. Isolation tests: `test_tenancy.py`, `test_rag_tenancy.py`. Known gaps: `/media` static files are public (unguessable names); Gmail OAuth completion runs outside a user context (P2d-3) |
 | P3-4 | Task queue scoped per user; SSE events authorised per task owner | **done** — runner executes each task as its owner; task lookups are ORM-scoped |
-| P3-5 | Rate limits and per-user quotas on generation endpoints | login/register limited (in-process); generation quotas **not started** |
+| P3-5 | Rate limits and per-user quotas on generation endpoints | **done** — login/register limited (in-process); at most `MAX_ACTIVE_TASKS_PER_USER` (default 3) unfinished generation tasks per account, otherwise `429 too_many_active_tasks` (mapped to a readable message in the UI). Business-video tasks are not counted. |
 | P3-6 | Frontend: login/register pages, token storage, 401 handling, route guard | **done** — `features/auth` (AuthGate, LoginPage, authStore), sign-out in the header, query cache cleared on sign-out/account change; 221 frontend tests, tsc and eslint green |
 
 ## P4 — Extension over HTTPS (status: done; not exercised in a real browser)
@@ -111,10 +111,10 @@ equivalent — filling starts from the panel only.
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| P5-1 | Remove the dead `hash` plumbing in `frontend/src/features/workspace` | tests green |
+| P5-1 | Remove the dead `hash` plumbing in `frontend/src/features/workspace` | **done** — also dropped the Ctrl+T/W/Tab tab shortcuts, which only existed for the desktop shell and are reserved by browsers |
 | P5-2 | ~~GitHub Actions~~ — **cancelled** (no pipelines at this stage); `scripts/dev.ps1 -Test` is the single local check | script runs all suites |
-| P5-3 | Production build notes without Docker (`pnpm build`, `python -m trymypost_ai`) | doc |
-| P5-4 | Rewrite root `README.md` for the web product | README reviewed |
+| P5-3 | Production build notes without Docker (`pnpm build`, `python -m trymypost_ai`) | **done** — in `README.md`; `pnpm build` verified |
+| P5-4 | Rewrite root `README.md` for the web product | **done** |
 
 ## Order of execution
 
