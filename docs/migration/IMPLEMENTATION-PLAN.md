@@ -5,13 +5,23 @@ Each task is small enough to land as one commit on `migration/web`, has an
 acceptance check, and lists what it depends on. Status values:
 `done`, `next`, `todo`, `blocked` (needs a decision or an environment).
 
+## Constraints (set by the owner)
+
+- **No Docker.** Everything runs natively: `scripts/dev.ps1` starts the API and
+  the web app; `scripts/dev.ps1 -Test` runs all suites.
+- **No GitHub Actions / CI pipeline** for now. The project is in testing; checks
+  are run locally.
+- Consequence: SQLite + on-disk Chroma are the supported defaults for this
+  stage. Postgres/pgvector stay optional and are only implemented behind
+  config switches (tasks marked *optional*), without claiming they were run.
+
 ## Working rules
 
 - One task per commit; the suite for the area touched must be green before commit.
 - Backend checks: `cd backend && uv run pytest -q`. Frontend checks:
   `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint . && pnpm exec vitest run`.
-- Anything not exercised in this environment (Docker, Postgres, a real browser)
-  is recorded as **not verified** in the task's notes, never as done.
+- Anything not exercised in this environment (Postgres, a real browser) is
+  recorded as **not verified**, never as done.
 - Do not change the desktop repo.
 
 ## Done
@@ -21,6 +31,7 @@ acceptance check, and lists what it depends on. Status values:
 | P1 | Frontend ported to `frontend/`, Tauri removed |
 | P2a | `ai-engine` imported as `backend/`, Docker/compose updated |
 | P2e | Desktop-only backend code removed (319 tests green on SQLite) |
+| P0 | Docker artifacts and `trymypost.ps1` removed; native `scripts/dev.ps1` and a local `.env.example` added |
 
 ## P2e — Remove desktop-only backend code (status: done)
 
@@ -38,25 +49,23 @@ keyring, no PyInstaller, no local backup/migration tooling.
 Not removed here (needed by later tasks): the credential-store *protocol*
 (P2d replaces its implementation), `local_task_queue`, Chroma (P2c).
 
-## P2b — Postgres and migrations (status: blocked on Docker daemon)
+## P2b — Postgres and migrations (status: optional, deferred; needs a Postgres instance)
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
-| P2b-1 | Start Postgres (compose `postgres` service) and boot the API against `DATABASE_URL=postgresql+asyncpg://…` | `GET /api/v1/health` returns 200; **record the result** |
+| P2b-1 | Start a Postgres instance (installed natively) and boot the API against `DATABASE_URL=postgresql+asyncpg://…` | `GET /api/v1/health` returns 200; **record the result** |
 | P2b-2 | Make `init_db` run Alembic on every dialect instead of `create_all` + legacy ALTERs for non-SQLite; fresh Postgres goes `0001 → head` | fresh DB reaches head; second boot is a no-op |
 | P2b-3 | Audit revisions `0002`–`0007` for SQLite-only SQL (batch ops, `PRAGMA`, JSON types) and fix | upgrade/downgrade runs on Postgres in a test marked `postgres` (skipped without `TEST_DATABASE_URL`) |
-| P2b-4 | Build the backend image and run the compose stack | `docker compose up backend` healthy; **record the result** |
 
-## P2c — pgvector instead of Chroma
+## P2c — pgvector instead of Chroma (optional, deferred; depends on P2b)
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
 | P2c-1 | Introduce a `VectorStore` protocol in `infrastructure/rag/` matching what `application/rag/service.py` uses from Chroma (add, query with metadata filter, delete by document) | service depends on the protocol, Chroma adapter passes existing `test_rag_*` |
 | P2c-2 | Implement `PgVectorStore` (table with `vector` column + metadata JSONB, cosine index) and select it by `VECTOR_STORE_BACKEND=pgvector\|chroma` | adapter tests against Postgres (`postgres` marker) |
-| P2c-3 | Alembic revision that enables the `vector` extension and creates the table; compose `vectordb` becomes the vector DB URL | works on `pgvector/pgvector:pg16` |
-| P2c-4 | Remove Chroma/onnxruntime from default dependencies once pgvector is the default | image size drops; `test_rag_*` green on both adapters or Chroma tests dropped |
+| P2c-3 | Alembic revision that enables the `vector` extension and creates the table | works on Postgres with the `vector` extension |
 
-## P2d — Server-side secrets (provider API keys, Gmail OAuth)
+## P2d — Server-side secrets (provider API keys, Gmail OAuth)  (status: next after P3-1)
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
@@ -88,18 +97,17 @@ provider. Tasks below assume own JWT.
 | P4-4 | Backend: tighten CORS (`chrome-extension://<id>` allowlist instead of a regex), token scopes for autofill endpoints | tests |
 | P4-5 | Docs: install/unpacked-load and publishing notes | doc exists |
 
-## P5 — Cleanup and delivery
+## P5 — Cleanup and local delivery
 
 | ID | Task | Acceptance |
 | --- | --- | --- |
 | P5-1 | Remove the dead `hash` plumbing in `frontend/src/features/workspace` | tests green |
-| P5-2 | GitHub Actions: backend (uv + pytest, Postgres service), frontend (tsc, eslint, vitest), extension tests | workflow file; **not run until pushed** |
-| P5-3 | Production images: frontend static build behind nginx (existing `nginx.conf`), backend non-reload command | compose prod profile |
-| P5-4 | Rewrite root `README.md` for the web product; archive desktop docs | README reviewed |
-| P5-5 | Rename repo scripts (`trymypost.ps1`) and `.env.example` for the final env contract | doc |
+| P5-2 | ~~GitHub Actions~~ — **cancelled** (no pipelines at this stage); `scripts/dev.ps1 -Test` is the single local check | script runs all suites |
+| P5-3 | Production build notes without Docker (`pnpm build`, `python -m trymypost_ai`) | doc |
+| P5-4 | Rewrite root `README.md` for the web product | README reviewed |
 
 ## Order of execution
 
-`P2e → P2b → P2c → P2d → P3 → P4 → P5`. P2e does not need Docker, so it goes
-first; P2b/P2c/P2d tasks that need Postgres are implemented but their
-Postgres-only checks stay marked **not verified** until Docker is available.
+`P2d-1 → P3 → P2d-2/3 → P4 → P5`, then P2b/P2c only if a server deployment
+is decided. P3 starts before the rest of P2d because per-user secrets depend on
+the `user_id` model.
