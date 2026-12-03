@@ -1,0 +1,105 @@
+# TryMyPost web migration — implementation plan
+
+Companion to [`WEB-MIGRATION.md`](WEB-MIGRATION.md) (decisions and context).
+Each task is small enough to land as one commit on `migration/web`, has an
+acceptance check, and lists what it depends on. Status values:
+`done`, `next`, `todo`, `blocked` (needs a decision or an environment).
+
+## Working rules
+
+- One task per commit; the suite for the area touched must be green before commit.
+- Backend checks: `cd backend && uv run pytest -q`. Frontend checks:
+  `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint . && pnpm exec vitest run`.
+- Anything not exercised in this environment (Docker, Postgres, a real browser)
+  is recorded as **not verified** in the task's notes, never as done.
+- Do not change the desktop repo.
+
+## Done
+
+| ID | Task |
+| --- | --- |
+| P1 | Frontend ported to `frontend/`, Tauri removed |
+| P2a | `ai-engine` imported as `backend/`, Docker/compose updated |
+| P2e | Desktop-only backend code removed (319 tests green on SQLite) |
+
+## P2e — Remove desktop-only backend code (status: done)
+
+Goal: the backend has one runtime mode (web). No sidecar protocol, no OS
+keyring, no PyInstaller, no local backup/migration tooling.
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P2e-1 | Delete `transport/http/desktop_security.py` and the `desktop_mode` branches in `app.py` (TrustedHost, session middleware, docs disabled); keep the existing CORS branch | `app.py` has no reference to `desktop`; tests for it removed |
+| P2e-2 | Simplify `__main__.py` to a plain `uvicorn` launcher (`--host`, `--port`); drop sidecar bootstrap, `--self-check`, Windows loop policy and log-privacy filter | `python -m trymypost_ai --help` works; no `TRYMYPOST_DESKTOP` anywhere |
+| P2e-3 | Delete `infrastructure/persistence/{backup_restore,credential_migration,data_migration}.py`, `scripts/migrate_legacy_data.py` and the desktop-migration block in `db/session.py::init_db` | `session.py` no longer imports `persistence`; `init_db` still passes `test_db_migrations` |
+| P2e-4 | Delete PyInstaller packaging references (`pyproject` groups, `test_packaging.py`), desktop-only tests (`test_desktop_*`, `test_backup_restore`, `test_data_migration`, `test_legacy_migration`, `test_runtime` where it only covers the sidecar) | `pytest -q` green with the remaining tests |
+| P2e-5 | Config cleanup: remove the `TRYMYPOST_DESKTOP` env-scrubbing block, keep `TRYMYPOST_DATA_DIR` for media/vector/resume storage, make `cors_origins` env-driven | `test_config.py` updated and green |
+
+Not removed here (needed by later tasks): the credential-store *protocol*
+(P2d replaces its implementation), `local_task_queue`, Chroma (P2c).
+
+## P2b — Postgres and migrations (status: blocked on Docker daemon)
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P2b-1 | Start Postgres (compose `postgres` service) and boot the API against `DATABASE_URL=postgresql+asyncpg://…` | `GET /api/v1/health` returns 200; **record the result** |
+| P2b-2 | Make `init_db` run Alembic on every dialect instead of `create_all` + legacy ALTERs for non-SQLite; fresh Postgres goes `0001 → head` | fresh DB reaches head; second boot is a no-op |
+| P2b-3 | Audit revisions `0002`–`0007` for SQLite-only SQL (batch ops, `PRAGMA`, JSON types) and fix | upgrade/downgrade runs on Postgres in a test marked `postgres` (skipped without `TEST_DATABASE_URL`) |
+| P2b-4 | Build the backend image and run the compose stack | `docker compose up backend` healthy; **record the result** |
+
+## P2c — pgvector instead of Chroma
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P2c-1 | Introduce a `VectorStore` protocol in `infrastructure/rag/` matching what `application/rag/service.py` uses from Chroma (add, query with metadata filter, delete by document) | service depends on the protocol, Chroma adapter passes existing `test_rag_*` |
+| P2c-2 | Implement `PgVectorStore` (table with `vector` column + metadata JSONB, cosine index) and select it by `VECTOR_STORE_BACKEND=pgvector\|chroma` | adapter tests against Postgres (`postgres` marker) |
+| P2c-3 | Alembic revision that enables the `vector` extension and creates the table; compose `vectordb` becomes the vector DB URL | works on `pgvector/pgvector:pg16` |
+| P2c-4 | Remove Chroma/onnxruntime from default dependencies once pgvector is the default | image size drops; `test_rag_*` green on both adapters or Chroma tests dropped |
+
+## P2d — Server-side secrets (provider API keys, Gmail OAuth)
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P2d-1 | `EncryptedDbCredentialStore` implementing the existing `CredentialStore` protocol: Fernet with `SECRETS_ENCRYPTION_KEY` (env), rows in `stored_credentials` | round-trip + wrong-key + rotation tests |
+| P2d-2 | Select the store from config; delete `WindowsCredentialStore` and the `keyring` dependency | no `keyring` in `uv.lock` |
+| P2d-3 | Gmail OAuth for the web: backend `redirect_uri`, callback route, state validation; frontend polls as before | `test_gmail_integration_api` updated; **end-to-end Google consent not verifiable here** |
+
+## P3 — Authentication and multi-tenancy (status: blocked on auth decision)
+
+Decision needed: own e-mail/password + JWT (default assumption) vs. a managed
+provider. Tasks below assume own JWT.
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P3-1 | `users` table, password hashing (argon2/bcrypt), `/auth/register`, `/auth/login`, `/auth/me`, refresh/expiry policy | endpoint tests |
+| P3-2 | `get_current_user` dependency; `user_id` FK on every user-owned table (posts, edits, usage, topics, emails, job analyses/applications, candidate profile, rag documents, business, credentials, app settings, audit logs) with an Alembic revision and backfill to a bootstrap user | migration test |
+| P3-3 | Scope every repository/query by `user_id`; scope the vector store by `user_id` | cross-user access test per router returns 404 |
+| P3-4 | Task queue scoped per user; SSE events authorised per task owner | tests |
+| P3-5 | Rate limits and per-user quotas on generation endpoints | tests |
+| P3-6 | Frontend: login/register pages, token storage, 401 handling, route guard | vitest + typecheck |
+
+## P4 — Extension over HTTPS
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P4-1 | Replace `chrome.runtime.connectNative` in `background.js` with an API client (`fetch` + bearer token); keep the message contract with `popup.js`/`content.js` | existing `browserExtension*.test.ts` adapted and green |
+| P4-2 | Extension login: popup sign-in against `/auth/login` (or "connect" via a one-time code from the web app); token in `chrome.storage.local` | tests |
+| P4-3 | Manifest: drop `nativeMessaging`, set `host_permissions` for the API origin, rename ("TryMyPost Autofill"), keep the dev `key` only for local builds | manifest test |
+| P4-4 | Backend: tighten CORS (`chrome-extension://<id>` allowlist instead of a regex), token scopes for autofill endpoints | tests |
+| P4-5 | Docs: install/unpacked-load and publishing notes | doc exists |
+
+## P5 — Cleanup and delivery
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P5-1 | Remove the dead `hash` plumbing in `frontend/src/features/workspace` | tests green |
+| P5-2 | GitHub Actions: backend (uv + pytest, Postgres service), frontend (tsc, eslint, vitest), extension tests | workflow file; **not run until pushed** |
+| P5-3 | Production images: frontend static build behind nginx (existing `nginx.conf`), backend non-reload command | compose prod profile |
+| P5-4 | Rewrite root `README.md` for the web product; archive desktop docs | README reviewed |
+| P5-5 | Rename repo scripts (`trymypost.ps1`) and `.env.example` for the final env contract | doc |
+
+## Order of execution
+
+`P2e → P2b → P2c → P2d → P3 → P4 → P5`. P2e does not need Docker, so it goes
+first; P2b/P2c/P2d tasks that need Postgres are implemented but their
+Postgres-only checks stay marked **not verified** until Docker is available.

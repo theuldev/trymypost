@@ -1,5 +1,4 @@
 import os
-import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Mapping, Optional
@@ -11,62 +10,19 @@ from pydantic_settings import BaseSettings
 SERVICE_ROOT = Path(__file__).resolve().parents[3]
 
 
-def resolve_data_directory(
-    environ: Optional[Mapping[str, str]] = None,
-    platform_name: Optional[str] = None,
-) -> Path:
+def resolve_data_directory(environ: Optional[Mapping[str, str]] = None) -> Path:
+    """Root for media, vectors and uploaded resumes. Mount a volume here in production."""
     values = environ if environ is not None else os.environ
-    platform_name = platform_name or sys.platform
     configured = values.get("TRYMYPOST_DATA_DIR")
-    if configured:
-        return Path(configured)
-
-    if platform_name == "win32":
-        base = values.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    else:
-        base = values.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
-    return Path(base) / "TryMyPost"
+    return Path(configured) if configured else SERVICE_ROOT / ".data"
 
 
-def resolve_auxiliary_directory(
-    environment_name: str,
-    leaf_name: str,
-    environ: Optional[Mapping[str, str]] = None,
-    platform_name: Optional[str] = None,
-) -> Path:
-    values = environ if environ is not None else os.environ
-    configured = values.get(environment_name)
-    if configured:
-        return Path(configured)
-    platform_name = platform_name or sys.platform
-    if platform_name == "win32":
-        base = values.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    else:
-        if environment_name == "TRYMYPOST_LOG_DIR":
-            base = values.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-        else:
-            base = values.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return Path(base) / "TryMyPost" / leaf_name
-
-
-# `.env` remains a development convenience. The desktop sidecar receives its
-# provider keys through the app settings UI instead of reading repo files.
-_is_desktop = os.environ.get("TRYMYPOST_DESKTOP") == "1"
-if not _is_desktop:
-    load_dotenv(SERVICE_ROOT / ".env")
-else:
-    # A packaged app always uses its local stores and credentials persisted in
-    # Settings, even if the launching shell has development variables set.
-    for _name in (
-        "DATABASE_URL", "MEDIA_DIR", "VECTOR_STORE_PATH", "API_PREFIX",
-        "GOOGLE_API_KEY", "TAVILY_API_KEY", "JWT_SECRET",
-    ):
-        os.environ.pop(_name, None)
+# `.env` is a development convenience; production passes real environment variables.
+load_dotenv(SERVICE_ROOT / ".env")
+load_dotenv(SERVICE_ROOT.parent / ".env")
 
 APP_DATA_DIR = resolve_data_directory()
-APP_CACHE_DIR = resolve_auxiliary_directory("TRYMYPOST_CACHE_DIR", "cache")
-APP_LOG_DIR = resolve_auxiliary_directory("TRYMYPOST_LOG_DIR", "logs")
-APP_BACKUP_DIR = APP_DATA_DIR / "backups"
+APP_CACHE_DIR = APP_DATA_DIR / "cache"
 
 
 class Settings(BaseSettings):
@@ -74,6 +30,8 @@ class Settings(BaseSettings):
     debug: bool = False
     api_prefix: str = "/api/v1"
 
+    # SQLite is only the zero-config default for local development and tests;
+    # deployments set DATABASE_URL to postgresql+asyncpg://...
     database_url: str = Field(
         default=f"sqlite+aiosqlite:///{(APP_DATA_DIR / 'trymypost.sqlite3').as_posix()}",
         env="DATABASE_URL",
@@ -82,9 +40,6 @@ class Settings(BaseSettings):
     vector_store_path: str = Field(
         default=str(APP_DATA_DIR / "vector_store"), env="VECTOR_STORE_PATH"
     )
-    cache_dir: str = Field(default=str(APP_CACHE_DIR), env="TRYMYPOST_CACHE_DIR")
-    log_dir: str = Field(default=str(APP_LOG_DIR), env="TRYMYPOST_LOG_DIR")
-    backup_dir: str = str(APP_BACKUP_DIR)
     google_embedding_model: str = Field(
         default="models/gemini-embedding-001", env="GOOGLE_EMBEDDING_MODEL"
     )

@@ -56,3 +56,5 @@ Thumbs.db
 # Test coverage
 coverage/
 .nyc_output/
+# Backend runtime data
+backend/.data/

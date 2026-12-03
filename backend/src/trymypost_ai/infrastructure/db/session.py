@@ -1,5 +1,3 @@
-import asyncio
-import os
 import re
 import sys
 from pathlib import Path
@@ -9,13 +7,7 @@ from alembic.config import Config
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.engine.url import make_url
-from trymypost_ai.infrastructure.config import (
-    APP_BACKUP_DIR,
-    APP_CACHE_DIR,
-    APP_DATA_DIR,
-    APP_LOG_DIR,
-    get_settings,
-)
+from trymypost_ai.infrastructure.config import APP_CACHE_DIR, get_settings
 
 settings = get_settings()
 
@@ -79,19 +71,6 @@ async def get_db() -> AsyncSession:
             yield session
         finally:
             await session.close()
-
-
-async def _upgrade_legacy_sqlite_database(path: Path) -> None:
-    """Bring an existing legacy SQLite store to the current schema before merge."""
-    legacy_engine = create_async_engine(
-        f"sqlite+aiosqlite:///{path.expanduser().resolve().as_posix()}",
-        future=True,
-    )
-    try:
-        async with legacy_engine.begin() as connection:
-            await connection.run_sync(_run_alembic_upgrade)
-    finally:
-        await legacy_engine.dispose()
 
 
 async def _migrate_app_settings_id(conn) -> None:
@@ -435,51 +414,9 @@ async def init_db() -> None:
     Path(settings.media_dir).expanduser().mkdir(parents=True, exist_ok=True)
     Path(settings.vector_store_path).expanduser().mkdir(parents=True, exist_ok=True)
     APP_CACHE_DIR.expanduser().mkdir(parents=True, exist_ok=True)
-    APP_LOG_DIR.expanduser().mkdir(parents=True, exist_ok=True)
-    APP_BACKUP_DIR.expanduser().mkdir(parents=True, exist_ok=True)
     await _ensure_postgres_database()
     async with engine.begin() as conn:
         if database_url.get_backend_name() == "sqlite":
             await conn.run_sync(_run_alembic_upgrade)
         else:
             await upgrade_legacy_schema(conn)
-    desktop_migration_enabled = (
-        database_url.get_backend_name() == "sqlite"
-        and database_url.database
-        and database_url.database != ":memory:"
-        and os.environ.get("TRYMYPOST_DESKTOP") == "1"
-        and os.environ.get("TRYMYPOST_CREDENTIAL_MIGRATION") == "1"
-    )
-    if desktop_migration_enabled:
-        from trymypost_ai.infrastructure.persistence.credential_migration import (
-            migrate_credential_databases,
-        )
-        from trymypost_ai.infrastructure.persistence.data_migration import (
-            reconcile_data_roots,
-        )
-
-        active_database = Path(database_url.database).expanduser().resolve()
-        legacy_data_dir = os.environ.get("TRYMYPOST_LEGACY_DATA_DIR")
-        legacy_root = Path(legacy_data_dir).expanduser().resolve() if legacy_data_dir else None
-        legacy_database = (
-            legacy_root / "trymypost.sqlite3"
-            if legacy_root
-            else None
-        )
-        if (
-            legacy_database
-            and legacy_database.is_file()
-            and legacy_database.resolve() != active_database
-        ):
-            await _upgrade_legacy_sqlite_database(legacy_database)
-        await asyncio.to_thread(
-            migrate_credential_databases,
-            active_database,
-            legacy_database,
-        )
-        if legacy_root:
-            await asyncio.to_thread(
-                reconcile_data_roots,
-                APP_DATA_DIR.expanduser().resolve(),
-                legacy_root,
-            )

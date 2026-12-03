@@ -27,7 +27,6 @@ def test_alembic_resources_resolve_from_source_and_frozen_bundle_roots() -> None
 
 def _run_service_code(data_dir: Path, code: str) -> None:
     environment = os.environ.copy()
-    environment["TRYMYPOST_DESKTOP"] = "1"
     environment["TRYMYPOST_DATA_DIR"] = str(data_dir)
     environment["PYTHONPATH"] = str(SERVICE_ROOT / "src")
     result = subprocess.run(

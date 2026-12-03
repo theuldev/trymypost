@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -9,7 +8,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, update
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from trymypost_ai.application.services.email_pipeline_service import (
     run_email_generation_pipeline,
@@ -29,7 +27,6 @@ from trymypost_ai.infrastructure.db.session import (
     init_db,
 )
 from trymypost_ai.infrastructure.db.models.email_generation import EmailGeneration
-from trymypost_ai.transport.http.desktop_security import DesktopSessionMiddleware
 from trymypost_ai.transport.http.routes import router as api_router
 from trymypost_ai.transport.http.business_routes import router as business_router
 from trymypost_ai.transport.http.resume_analysis_routes import router as resume_analysis_router
@@ -37,10 +34,6 @@ from trymypost_ai.application.business.service import run_video_task, cleanup_re
 from trymypost_ai.integrations.gmail_oauth import gmail_oauth_manager
 
 settings = get_settings()
-desktop_mode = os.environ.get("TRYMYPOST_SIDECAR_MODE") == "1"
-desktop_origins = ["http://tauri.localhost"]
-if os.environ.get("TRYMYPOST_DESKTOP_DEV") == "1":
-    desktop_origins.append("http://127.0.0.1:1420")
 
 
 def _task_handlers():
@@ -110,41 +103,19 @@ app = FastAPI(
     title=settings.app_name,
     debug=settings.debug,
     lifespan=lifespan,
-    docs_url=None if desktop_mode else "/docs",
-    redoc_url=None if desktop_mode else "/redoc",
-    openapi_url=None if desktop_mode else "/openapi.json",
+    docs_url="/docs" if settings.debug else None,
+    redoc_url="/redoc" if settings.debug else None,
+    openapi_url="/openapi.json" if settings.debug else None,
 )
 
-if desktop_mode:
-    def desktop_token_provider(scope):
-        app_instance = scope.get("app")
-        return getattr(getattr(app_instance, "state", None), "desktop_session_token", None)
-
-    app.add_middleware(
-        TrustedHostMiddleware,
-        allowed_hosts=["127.0.0.1"],
-    )
-    app.add_middleware(
-        DesktopSessionMiddleware,
-        token_provider=desktop_token_provider,
-        allowed_origins=desktop_origins,
-    )
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=desktop_origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Accept", "Authorization", "Content-Type", "X-TryMyPost-Session"],
-    )
-else:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_origin_regex=r"chrome-extension://.*",
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_origin_regex=r"chrome-extension://.*",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(api_router, prefix=settings.api_prefix)
 app.include_router(business_router, prefix=settings.api_prefix)

@@ -18,7 +18,7 @@ Chrome extension). This repository is the web product we are returning to.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | P1 | Port the desktop React frontend into `frontend/` and remove Tauri | **done** (typecheck, lint and 211 tests green) |
-| P2 | Port the desktop `ai-engine` features into `backend/` (resume analysis, business mode, job recommendations); SQLite → Postgres, Chroma → pgvector, `keyring` → server-side encrypted secrets | **in progress** — P2a done: `ai-engine` imported as `backend/` (362 tests green on SQLite), Dockerfile/compose updated. Remaining: P2b Postgres verification and Alembic on Postgres, P2c pgvector, P2d server-side secrets, P2e remove desktop-only modules |
+| P2 | Port the desktop `ai-engine` features into `backend/` (resume analysis, business mode, job recommendations); SQLite → Postgres, Chroma → pgvector, `keyring` → server-side encrypted secrets | **in progress** — P2a done: `ai-engine` imported as `backend/` (362 tests green on SQLite), Dockerfile/compose updated. Remaining: P2b Postgres verification and Alembic on Postgres, P2c pgvector, P2d server-side secrets. P2e (remove desktop-only modules) is done |
 | P3 | Authentication and multi-tenancy: users, `user_id` on every table, per-user RAG isolation, rate limits | not started |
 | P4 | Browser extension: replace Native Messaging/named pipe with HTTPS + token login; CORS and `host_permissions` review | not started |
 | P5 | Cleanup and deploy: production Dockerfiles, web CI, remove desktop-only docs | not started |

@@ -15,9 +15,10 @@ def _http_app_module():
     return module
 
 
-def test_main_binds_loopback_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_uses_all_interfaces_and_port_8000_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
-    monkeypatch.delenv("TRYMYPOST_DESKTOP", raising=False)
+    monkeypatch.delenv("HOST", raising=False)
+    monkeypatch.delenv("PORT", raising=False)
     monkeypatch.setattr(entrypoint.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
 
     entrypoint.main([])
@@ -25,56 +26,30 @@ def test_main_binds_loopback_by_default(monkeypatch: pytest.MonkeyPatch) -> None
     assert calls == [
         (
             ("trymypost_ai.transport.http.app:app",),
-            {"host": "127.0.0.1", "port": 8000},
+            {"host": "0.0.0.0", "port": 8000, "reload": False},
         )
     ]
 
 
-def test_main_accepts_explicit_port(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_accepts_explicit_host_and_port(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
-    monkeypatch.delenv("TRYMYPOST_DESKTOP", raising=False)
     monkeypatch.setattr(entrypoint.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
 
-    entrypoint.main(["--port", "18123"])
+    entrypoint.main(["--host", "127.0.0.1", "--port", "18123"])
 
-    assert calls == [
-        (
-            ("trymypost_ai.transport.http.app:app",),
-            {"host": "127.0.0.1", "port": 18123},
-        )
-    ]
+    assert calls[0][1]["host"] == "127.0.0.1"
+    assert calls[0][1]["port"] == 18123
 
 
-def test_main_rejects_fixed_port_when_desktop_data_mode_is_enabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("TRYMYPOST_DESKTOP", "1")
-
-    with pytest.raises(SystemExit) as error:
-        entrypoint.main(["--port", "18123"])
-
-    assert error.value.code == 2
-
-
-def test_http_app_imports_with_a_clean_desktop_data_directory(tmp_path) -> None:
+def test_http_app_imports_with_a_clean_data_directory(tmp_path) -> None:
     environment = os.environ.copy()
-    for name in (
-        "DATABASE_URL",
-        "MEDIA_DIR",
-        "VECTOR_STORE_PATH",
-        "API_PREFIX",
-    ):
+    for name in ("DATABASE_URL", "MEDIA_DIR", "VECTOR_STORE_PATH", "API_PREFIX"):
         environment.pop(name, None)
-    environment["TRYMYPOST_DESKTOP"] = "1"
     data_directory = tmp_path / "data"
     environment["TRYMYPOST_DATA_DIR"] = str(data_directory)
 
     result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "import trymypost_ai.transport.http.app",
-        ],
+        [sys.executable, "-c", "import trymypost_ai.transport.http.app"],
         cwd=tmp_path,
         env=environment,
         capture_output=True,
@@ -183,27 +158,6 @@ def test_health_does_not_require_provider_credentials(monkeypatch) -> None:
 
         assert response.status_code == 200
         assert response.json() == {"status": "ok", "version": "1.0.0"}
-    finally:
-        config.get_settings.cache_clear()
-
-
-def test_desktop_data_mode_alone_does_not_enable_sidecar_authentication(
-    monkeypatch,
-) -> None:
-    from fastapi.testclient import TestClient
-    from trymypost_ai.infrastructure import config
-
-    monkeypatch.setenv("TRYMYPOST_DESKTOP", "1")
-    monkeypatch.delenv("TRYMYPOST_SIDECAR_MODE", raising=False)
-    http_app = _reload_http_app()
-    _stub_lifecycle(monkeypatch, http_app)
-
-    try:
-        with TestClient(http_app.app) as client:
-            response = client.get("/api/v1/health")
-
-        assert response.status_code == 200
-        assert http_app.desktop_mode is False
     finally:
         config.get_settings.cache_clear()
 
