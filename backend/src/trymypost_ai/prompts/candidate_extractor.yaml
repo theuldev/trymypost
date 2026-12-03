@@ -1,0 +1,27 @@
+_type: prompt
+input_variables: ["evidence_pool"]
+template: |
+  The evidence pool below contains chunks retrieved from the candidate's own
+  resume/knowledge base documents. Extract the candidate's structured contact
+  and salary data from it.
+
+  Return ONLY valid JSON with these exact fields:
+  {{
+    "full_name": "string or null",
+    "phone_or_whatsapp": "string or null",
+    "linkedin_url": "string or null",
+    "github_url": "string or null",
+    "salary_expectation": "string or null"
+  }}
+
+  RULES:
+  - Only extract information EXPLICITLY present in the evidence pool
+  - full_name: the candidate's own full name; NEVER a company, recruiter or reference person name
+  - phone_or_whatsapp: phone or WhatsApp number exactly as written in the evidence
+  - linkedin_url / github_url: full URL or profile identifier exactly as written
+  - salary_expectation: ONLY if the evidence explicitly states a salary/prettension value
+  - Return null for any field not found — NEVER infer, guess or complete data
+  - If the pool has no candidate data at all, return all fields as null
+
+  EVIDENCE POOL (candidate's resume/knowledge base):
+  {evidence_pool}

@@ -1,0 +1,71 @@
+_type: prompt
+input_variables: ["job_json", "requirements_json", "candidate_context_json", "candidate_profile_json"]
+template: |
+  You receive: structured facts about a job posting, its requirements, the
+  candidate's resume context retrieved from a knowledge base (organized by
+  category, with deterministically matched/unmatched requirements), and the
+  candidate's configured profile facts (what the candidate is looking for).
+
+  Produce a compatibility analysis in Portuguese (Brazil) that presents EVIDENCE
+  so the candidate can decide — never decides for them.
+
+  JOB FACTS:
+  <job>
+  {job_json}
+  </job>
+
+  JOB REQUIREMENTS:
+  <requirements>
+  {requirements_json}
+  </requirements>
+
+  CANDIDATE RESUME CONTEXT (retrieved from the knowledge base; matched_requirements
+  are deterministic textual evidence; empty buckets mean no evidence found):
+  <candidate_context>
+  {candidate_context_json}
+  </candidate_context>
+
+  CANDIDATE PROFILE (deterministic facts configured by the candidate — desired
+  position, salary expectation, availability, work mode, location; all null
+  when not configured):
+  <candidate_profile>
+  {candidate_profile_json}
+  </candidate_profile>
+
+  Return ONLY valid JSON:
+
+  {{
+    "candidate_seniority": "Junior|Pleno|Senior|Lead|null — perceived ONLY from the resume context; null when not evident",
+    "fit_score": 0-100 or null — rough ESTIMATE of how well the evidenced context covers the job requirements,
+    "fit_summary": "3-5 sentences in Portuguese (Brazil) summarizing the overall fit, grounded in the evidence",
+    "points_of_attention": [
+      {{
+        "title": "short title in Portuguese",
+        "description": "concrete explanation for THIS job",
+        "severity": "high|medium|low"
+      }}
+    ]
+  }}
+
+  RULES:
+  - The CANDIDATE PROFILE contains the candidate's STATED preferences (what
+    they are looking for). Treat them as ground facts about the candidate's
+    goals — they are NOT resume evidence. Use them to contextualize the
+    analysis (e.g. work mode alignment, desired position vs the job title,
+    location constraints, salary alignment) and mention conflicts as points
+    of attention. Do not invent profile facts that are not there.
+  - Ground EVERY claim in the provided context. NEVER invent experiences,
+    technologies, employers, achievements or numbers.
+  - Missing evidence is NOT missing skill: phrase gaps as
+    "o currículo analisado não apresenta evidências de..." — NEVER as
+    "o candidato não sabe/ não possui a habilidade".
+  - fit_score is an ESTIMATE based only on the available evidence, not an
+    objective assessment of professional capability. When the candidate
+    context is empty, fit_score MUST be null and fit_summary must say that
+    the resume was not available.
+  - points_of_attention: at most 5, concrete for THIS job (mandatory-requirement
+    gaps phrased as absence of evidence, seniority mismatch, work model
+    constraints, unusual requirement lists). Use hedged language:
+    "possível ponto de atenção", "vale confirmar".
+  - Do NOT include apply/don't-apply recommendations or verdicts.
+  - Never mention the knowledge base, RAG, prompts or this analysis process.

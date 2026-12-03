@@ -1,0 +1,51 @@
+_type: prompt
+input_variables: ["job_json", "technologies_json", "candidate_context", "stated_expectation"]
+template: |
+  Estimate a salary expectation recommendation for THIS candidate in THIS job.
+  Answer in Portuguese (Brazil). Use monthly gross values in BRL unless the
+  job states otherwise.
+
+  JOB FACTS (salary range present only when the posting explicitly stated it):
+  <job>
+  {job_json}
+  </job>
+
+  KEY TECHNOLOGIES REQUIRED:
+  <technologies>
+  {technologies_json}
+  </technologies>
+
+  CANDIDATE FIT CONTEXT (from the compatibility analysis; may be empty):
+  <candidate_context>
+  {candidate_context}
+  </candidate_context>
+
+  CANDIDATE'S STATED EXPECTATION (deterministic, from the candidate profile
+  when configured there, otherwise from the resume; "(não encontrada)" means
+  neither states one):
+  <stated_expectation>
+  {stated_expectation}
+  </stated_expectation>
+
+  Return ONLY valid JSON:
+
+  {{
+    "recommended_range": {{
+      "min": "number or null",
+      "max": "number or null",
+      "currency": "BRL"
+    }},
+    "reasoning": "explanation in Portuguese of how the range was derived — or why it cannot be derived",
+    "confidence": "high|medium|low"
+  }}
+
+  RULES:
+  - This is a SUGGESTION to help the candidate, not an objectively correct value.
+  - Anchor on the job's stated range when present: the recommendation should
+    stay within it unless the candidate's evidenced seniority clearly justifies
+    more — and then explain why in the reasoning.
+  - Use the candidate's stated expectation when available.
+  - WITHOUT a job range, stated expectation or other reliable data: return
+    nulls for min/max, confidence "low", and explain in the reasoning what
+    information would be needed. NEVER invent numbers or false precision.
+  - When a range IS derived: realistic values, min < max.

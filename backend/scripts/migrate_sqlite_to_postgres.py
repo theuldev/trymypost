@@ -12,14 +12,14 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import create_async_engine
 
-import app.models  # noqa: F401  (registra todos os modelos no metadata)
-from app.core.config import get_settings
-from app.db.session import Base, init_db
+import trymypost_ai.infrastructure.db.models  # noqa: F401  (registra todos os modelos no metadata)
+from trymypost_ai.infrastructure.config import get_settings
+from trymypost_ai.infrastructure.db.session import Base, init_db
 
 SQLITE_PATH = Path(__file__).parent.parent / "trymypost.db"
 

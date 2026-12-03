@@ -120,12 +120,16 @@ services:
     env_file:
       - .env
     environment:
-      RABBITMQ_URL: amqp://trymypost:trymypost@rabbitmq:5672/
-      VECTOR_DATABASE_URL: postgresql+asyncpg://trymypost:trymypost@vectordb:5432/trymypost_rag
       DATABASE_URL: postgresql+asyncpg://trymypost:trymypost@postgres:5432/trymypost
+      TRYMYPOST_DATA_DIR: /data
+      MEDIA_DIR: /data/media
+      VECTOR_STORE_PATH: /data/vector_store
 
     ports:
       - "8000:8000"
+
+    volumes:
+      - backend_data:/data
 
     depends_on:
       rabbitmq:
@@ -137,14 +141,13 @@ services:
 
     develop:
       watch:
-        - action: sync
-          path: ./backend
-          target: /app
+        - action: sync+restart
+          path: ./backend/src
+          target: /app/src
           ignore:
             - __pycache__/
-            - .git/
         - action: rebuild
-          path: ./backend/requirements.txt
+          path: ./backend/pyproject.toml
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
@@ -152,82 +155,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
-
-    restart: unless-stopped
-
-    networks:
-      - trymypost-network
-
-
-  worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-
-    container_name: trymypost-worker
-
-    env_file:
-      - .env
-    environment:
-      RABBITMQ_URL: amqp://trymypost:trymypost@rabbitmq:5672/
-      REDIS_URL: redis://redis:6379/0
-      VECTOR_DATABASE_URL: postgresql+asyncpg://trymypost:trymypost@vectordb:5432/trymypost_rag
-      DATABASE_URL: postgresql+asyncpg://trymypost:trymypost@postgres:5432/trymypost
-
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /app
-          ignore:
-            - __pycache__/
-            - .git/
-
-    command: ["python", "run_worker.py"]
-
-    restart: unless-stopped
-
-    networks:
-      - trymypost-network
-
-
-  email-worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-
-    container_name: trymypost-email-worker
-
-    env_file:
-      - .env
-    environment:
-      RABBITMQ_URL: amqp://trymypost:trymypost@rabbitmq:5672/
-      REDIS_URL: redis://redis:6379/0
-      VECTOR_DATABASE_URL: postgresql+asyncpg://trymypost:trymypost@vectordb:5432/trymypost_rag
-      DATABASE_URL: postgresql+asyncpg://trymypost:trymypost@postgres:5432/trymypost
-
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-
-    develop:
-      watch:
-        - action: sync+restart
-          path: ./backend
-          target: /app
-          ignore:
-            - __pycache__/
-            - .git/
-
-    command: ["python", "worker.py", "email-worker"]
 
     restart: unless-stopped
 
@@ -336,6 +263,7 @@ services:
 
 
 volumes:
+  backend_data:
   rabbitmq_data:
   redis_data:
   postgres_data:
