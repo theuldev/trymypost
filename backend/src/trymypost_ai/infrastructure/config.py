@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_temperature: float = 0.9
 
+    # Authentication. JWT_SECRET must be set in any shared deployment; when empty,
+    # a random development secret is generated under TRYMYPOST_DATA_DIR.
+    jwt_secret: str = Field(default="", env="JWT_SECRET")
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 60 * 24 * 7
+    registration_open: bool = Field(default=True, env="REGISTRATION_OPEN")
+
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

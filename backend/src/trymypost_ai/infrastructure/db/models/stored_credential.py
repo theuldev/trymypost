@@ -2,9 +2,10 @@ from sqlalchemy import Column, DateTime, String
 from sqlalchemy.sql import func
 
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class StoredCredential(Base):
+class StoredCredential(UserOwned, Base):
     """Non-secret catalog entry for a credential held by the OS vault."""
 
     __tablename__ = "stored_credentials"

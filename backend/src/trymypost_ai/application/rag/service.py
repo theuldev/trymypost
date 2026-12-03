@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import trymypost_ai.domain.rag_metadata as rag_metadata
 from trymypost_ai.infrastructure.config import get_settings
 from trymypost_ai.infrastructure.db.session import AsyncSessionLocal
+from trymypost_ai.infrastructure.db.tenancy import get_current_user_id
 from trymypost_ai.infrastructure.db.models.app_settings import AppSettings
 from trymypost_ai.infrastructure.db.models.rag_document import RagDocument
 from trymypost_ai.infrastructure.rag.chroma import create_persistent_client
@@ -165,6 +166,15 @@ def store_status(app_settings: Optional[AppSettings] = None) -> Dict[str, Any]:
     }
 
 
+def _scope_where(where: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """Restrict a Chroma filter to the active user's chunks (no-op for system code)."""
+    user_id = get_current_user_id()
+    if user_id is None:
+        return where
+    owner = {"user_id": user_id}
+    return owner if where is None else {"$and": [where, owner]}
+
+
 def _safe_chroma_metadata(document_id: str, title: str, source: str, chunk_index: int, metadata: Dict[str, Any]) -> Dict[str, Any]:
     # Chroma metadata only accepts scalar values. Encode optional structures
     # as JSON and restore them when returning the public API shape.
@@ -174,6 +184,9 @@ def _safe_chroma_metadata(document_id: str, title: str, source: str, chunk_index
         "source": source,
         "chunk_index": chunk_index,
     }
+    user_id = get_current_user_id()
+    if user_id is not None:
+        result["user_id"] = user_id
     for key, value in metadata.items():
         if value is None:
             continue
@@ -290,7 +303,7 @@ async def delete_document(document_id: str, app_settings: Optional[AppSettings] 
     existing = await _get_document(document_id)
     if existing is None:
         return False
-    await asyncio.to_thread(_collection.delete, where={"document_id": document_id})
+    await asyncio.to_thread(_collection.delete, where=_scope_where({"document_id": document_id}))
     async with AsyncSessionLocal() as db:
         record = await db.get(RagDocument, document_id)
         if record is None:
@@ -306,7 +319,7 @@ async def all_chunks(app_settings: Optional[AppSettings] = None) -> List[Dict[st
     """Return every chunk for deterministic evidence scans in job matching."""
     if not await ensure_vector_store(app_settings):
         return []
-    data = await asyncio.to_thread(_collection.get, include=["documents", "metadatas"])
+    data = await asyncio.to_thread(_collection.get, where=_scope_where(), include=["documents", "metadatas"])
     rows = []
     ids = data.get("ids") or []
     documents = data.get("documents") or []
@@ -338,7 +351,7 @@ async def reindex_document(document_id: str, app_settings: Optional[AppSettings]
     chunks = [chunk for chunk, _ in indexed]
     vectors = await _create_embeddings(app_settings).aembed_documents(chunks)
     _validate_vector_dim(vectors[0] if vectors else None, app_settings)
-    await asyncio.to_thread(_collection.delete, where={"document_id": document_id})
+    await asyncio.to_thread(_collection.delete, where=_scope_where({"document_id": document_id}))
     await asyncio.to_thread(
         _collection.add,
         ids=[str(uuid.uuid4()) for _ in chunks], embeddings=vectors, documents=chunks,
@@ -387,6 +400,7 @@ async def search(query: str, app_settings: Optional[AppSettings] = None, k: int 
         return []
     result = await asyncio.to_thread(
         _collection.query, query_embeddings=[vector], n_results=min(fetch_k, _collection.count()),
+        where=_scope_where(),
         include=["documents", "metadatas", "distances"],
     )
     matches = []

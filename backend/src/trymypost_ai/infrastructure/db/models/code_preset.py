@@ -1,9 +1,10 @@
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, Index
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class CodeImagePreset(Base):
+class CodeImagePreset(UserOwned, Base):
     __tablename__ = "code_image_presets"
 
     id = Column(String(36), primary_key=True, index=True)

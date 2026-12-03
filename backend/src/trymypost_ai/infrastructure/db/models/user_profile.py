@@ -3,9 +3,10 @@ from sqlalchemy import Column, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class UserProfile(Base):
+class UserProfile(UserOwned, Base):
     __tablename__ = "user_profiles"
 
     id = Column(String(36), primary_key=True, index=True)

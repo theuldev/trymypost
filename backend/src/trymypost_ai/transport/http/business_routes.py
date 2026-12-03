@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, R
 from fastapi.responses import FileResponse, Response
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from trymypost_ai.infrastructure.db.tenancy import singleton_id
 from trymypost_ai.infrastructure.db.session import get_db
 from trymypost_ai.infrastructure.db.models.business import CompanyProfile, BusinessVideo, VideoKit, VideoSettings
 from trymypost_ai.infrastructure.db.models.post import GenerationTask, PostStatus
@@ -28,15 +29,15 @@ FILES = {"original.mp4", "original.mov", "preview.mp4", "frame-0.png", "frame-1.
 
 @router.get("/company-profile")
 async def get_profile(db: AsyncSession = Depends(get_db)):
-    profile = await db.get(CompanyProfile, "primary")
+    profile = await db.get(CompanyProfile, singleton_id())
     return profile.data if profile else None
 
 
 @router.put("/company-profile")
 async def put_profile(body: CompanyProfileInput, db: AsyncSession = Depends(get_db)):
-    profile = await db.get(CompanyProfile, "primary")
+    profile = await db.get(CompanyProfile, singleton_id())
     if not profile:
-        profile = CompanyProfile(id="primary")
+        profile = CompanyProfile(id=singleton_id())
         db.add(profile)
     profile.data = body.model_dump()
     await db.commit()
@@ -45,16 +46,16 @@ async def put_profile(body: CompanyProfileInput, db: AsyncSession = Depends(get_
 
 @router.get("/video-settings")
 async def get_video_settings(db: AsyncSession = Depends(get_db)):
-    settings = await db.get(VideoSettings, "primary")
+    settings = await db.get(VideoSettings, singleton_id())
     return {"model": settings.model if settings else "gemini-flash-latest",
             "api_key_configured": bool(settings and settings.credential_ref)}
 
 
 @router.put("/video-settings")
 async def put_video_settings(body: VideoSettingsInput, db: AsyncSession = Depends(get_db)):
-    settings = await db.get(VideoSettings, "primary")
+    settings = await db.get(VideoSettings, singleton_id())
     if not settings:
-        settings = VideoSettings(id="primary")
+        settings = VideoSettings(id=singleton_id())
         db.add(settings)
     settings.model = body.model
     reference = None
@@ -110,7 +111,7 @@ async def serialize(kit, db, detail=True):
 @router.post("/video-kits")
 async def create_kit(file: UploadFile = File(...), platforms: str = Form(...), objective: str = Form(""),
                      cta: str = Form(""), db: AsyncSession = Depends(get_db)):
-    profile = await db.get(CompanyProfile, "primary")
+    profile = await db.get(CompanyProfile, singleton_id())
     if not profile:
         raise HTTPException(409, "Cadastre o perfil da empresa antes de criar conteúdo.")
     suffix = Path(file.filename or "").suffix.lower()

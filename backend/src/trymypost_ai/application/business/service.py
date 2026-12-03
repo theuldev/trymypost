@@ -5,6 +5,7 @@ import shutil
 
 from sqlalchemy import select, update
 from langchain_core.messages import HumanMessage, SystemMessage
+from trymypost_ai.infrastructure.db.tenancy import singleton_id
 from trymypost_ai.infrastructure.config import APP_DATA_DIR
 from trymypost_ai.infrastructure.db.session import AsyncSessionLocal
 from trymypost_ai.infrastructure.db.models.business import VideoKit, BusinessVideo, VideoSettings
@@ -207,7 +208,7 @@ async def _run_video_task(task_id: str, payload: dict):
         try:
             if task.task_type == "video_analysis":
                 await task_progress(db, task, "Analisando áudio e imagens", 15)
-                config = await db.get(VideoSettings, "primary")
+                config = await db.get(VideoSettings, singleton_id())
                 if not config or not config.credential_ref:
                     raise BusinessError("Configure a chave Gemini em Configurações → Análise de vídeos.")
                 key = get_credential_store().get(CredentialReference.parse(config.credential_ref))

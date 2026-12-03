@@ -8,7 +8,7 @@ import sys
 
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
-HEAD_REVISION = "0007_rag_original_resume"
+HEAD_REVISION = "0008_user_accounts_and_ownership"
 
 
 def test_alembic_resources_resolve_from_source_and_frozen_bundle_roots() -> None:

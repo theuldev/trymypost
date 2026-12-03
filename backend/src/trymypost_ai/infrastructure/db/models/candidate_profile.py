@@ -2,9 +2,10 @@ from sqlalchemy import Column, String, Integer, JSON, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class CandidateProfile(Base):
+class CandidateProfile(UserOwned, Base):
     """Perfil estruturado e DETERMINÍSTICO do candidato.
 
     Fonte única de dados pessoais/profissionais para preenchimento de

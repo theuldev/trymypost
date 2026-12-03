@@ -2,9 +2,10 @@ from datetime import datetime
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class PostEdit(Base):
+class PostEdit(UserOwned, Base):
     __tablename__ = "posts_edits"
 
     id = Column(String(36), primary_key=True, index=True)

@@ -2,9 +2,10 @@ from sqlalchemy import Column, Integer, String, Float, DateTime, Text, Boolean
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class AppSettings(Base):
+class AppSettings(UserOwned, Base):
     __tablename__ = "app_settings"
 
     id = Column(String(36), primary_key=True, index=True)

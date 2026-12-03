@@ -6,14 +6,14 @@ from trymypost_ai.infrastructure.db.session import Base
 from trymypost_ai.infrastructure.db.models.post import PostHistory, PostStatus
 
 
-def seed_post(path):
+def seed_post(path, owner_id):
     async def run():
         engine = create_async_engine(f"sqlite+aiosqlite:///{path.as_posix()}")
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         async with async_sessionmaker(engine, expire_on_commit=False)() as db:
             db.add(PostHistory(
-                id="post-1", topic="Topic", style="Technical", audience="Developers",
+                id="post-1", user_id=owner_id, topic="Topic", style="Technical", audience="Developers",
                 experience="Senior", objective="Authority", format="Listicle",
                 status=PostStatus.COMPLETED,
                 content=[{"variation": 1, "content": "Original one"},
@@ -25,7 +25,7 @@ def seed_post(path):
 
 
 def test_edits_validate_index_and_content_without_changing_original(api_client, test_db_path):
-    seed_post(test_db_path)
+    seed_post(test_db_path, api_client.user_id)
     url = "/api/v1/history/post-1/edits"
     for index, content in [(-1, "edit"), (2, "edit"), (0, "  ")]:
         response = api_client.post(url, json={"post_index": index, "content": content})

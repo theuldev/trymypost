@@ -2,9 +2,10 @@ from sqlalchemy import Column, DateTime, Integer, String, Text, JSON
 from sqlalchemy.sql import func
 
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class RagDocument(Base):
+class RagDocument(UserOwned, Base):
     """Relational metadata for a document whose chunks live in Chroma."""
 
     __tablename__ = "rag_documents"

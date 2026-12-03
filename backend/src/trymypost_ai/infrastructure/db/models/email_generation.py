@@ -1,9 +1,10 @@
 from sqlalchemy import Column, String, DateTime, Text, JSON, Boolean
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class EmailGeneration(Base):
+class EmailGeneration(UserOwned, Base):
     __tablename__ = "email_generations"
 
     id = Column(String(36), primary_key=True, index=True)

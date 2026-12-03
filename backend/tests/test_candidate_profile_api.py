@@ -360,8 +360,8 @@ def test_reuse_registered_resume_as_pdf_without_reupload(api_client, test_db_pat
     api_client.get(f"{API}/candidate-profile")
     content = "Candidata Exemplo\nResumo Profissional\nExperiência com C# e aplicações web.\nFormação\nAnálise e Desenvolvimento de Sistemas"
     with sqlite3.connect(test_db_path) as db:
-        db.execute("INSERT INTO rag_documents (id,title,content,chunk_count,embedding_model,vector_dim,source) VALUES (?,?,?,?,?,?,?)",
-                   ("registered-resume","Currículo cadastrado",content,1,"test",3,"curriculum"))
+        db.execute("INSERT INTO rag_documents (id,title,content,chunk_count,embedding_model,vector_dim,source,user_id) VALUES (?,?,?,?,?,?,?,?)",
+                   ("registered-resume","Currículo cadastrado",content,1,"test",3,"curriculum",api_client.user_id))
     response = api_client.post(f"{API}/candidate-profile/resume/from-document", json={"document_id":"registered-resume"})
     assert response.status_code == 200
     metadata = response.json()["resume"]
@@ -389,8 +389,8 @@ def test_rag_upload_retains_original_for_candidate_attachment(api_client, test_d
     async def add_original(title, content, app_settings=None, source=None, original_file=None):
         assert original_file is not None
         with sqlite3.connect(test_db_path) as db:
-            db.execute("INSERT INTO rag_documents (id,title,content,chunk_count,embedding_model,vector_dim,source,original_file) VALUES (?,?,?,?,?,?,?,?)",
-                       ("original-resume",title,content,1,"test",3,"curriculum",json.dumps(original_file)))
+            db.execute("INSERT INTO rag_documents (id,title,content,chunk_count,embedding_model,vector_dim,source,original_file,user_id) VALUES (?,?,?,?,?,?,?,?,?)",
+                       ("original-resume",title,content,1,"test",3,"curriculum",json.dumps(original_file),api_client.user_id))
         return {"id":"original-resume","title":title,"chunk_count":1,"source":"curriculum"}
 
     monkeypatch.setattr(rag_service, "add_document", add_original)

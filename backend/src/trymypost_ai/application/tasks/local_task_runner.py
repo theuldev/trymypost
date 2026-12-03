@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from trymypost_ai.infrastructure.db.models.post import GenerationTask, PostStatus
+from trymypost_ai.infrastructure.db.tenancy import use_user
 from trymypost_ai.application.tasks.local_task_queue import claim_next_task, recover_interrupted_tasks
 
 logger = logging.getLogger(__name__)
@@ -74,7 +75,10 @@ class LocalTaskRunner:
             return True
 
         try:
-            await handler(task.id, task.input_data or {})
+            # Run as the task's owner so every query the handler makes is scoped
+            # to that account and new rows are stamped with it.
+            with use_user(task.user_id):
+                await handler(task.id, task.input_data or {})
         except asyncio.CancelledError:
             raise
         except Exception as exc:

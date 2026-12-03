@@ -1,3 +1,4 @@
+from trymypost_ai.infrastructure.db.models.user import User
 from trymypost_ai.infrastructure.db.models.post import PostHistory, GenerationTask, PostStatus
 from trymypost_ai.infrastructure.db.models.post_edit import PostEdit
 from trymypost_ai.infrastructure.db.models.code_preset import CodeImagePreset
@@ -16,6 +17,7 @@ from trymypost_ai.infrastructure.db.models.rag_document import RagDocument
 from trymypost_ai.infrastructure.db.models.business import CompanyProfile, BusinessVideo, VideoKit, VideoSettings
 
 __all__ = [
+    "User",
     "PostHistory",
     "GenerationTask",
     "PostStatus",

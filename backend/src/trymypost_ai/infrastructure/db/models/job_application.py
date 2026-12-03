@@ -2,9 +2,10 @@ from datetime import datetime
 from sqlalchemy import Column, String, Text, Integer, JSON, DateTime
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class JobApplicationAnalysis(Base):
+class JobApplicationAnalysis(UserOwned, Base):
     """Análise de candidatura ("Analisar vaga para aplicação").
 
     Distingue-se de JobAnalysis (viabilidade da vaga com pesquisa de

@@ -144,9 +144,9 @@ def test_legacy_vault_entry_can_be_selected_without_returning_its_value(
     memory_credential_store.values[legacy_reference] = legacy_marker
     with sqlite3.connect(test_db_path) as connection:
         connection.execute(
-            "INSERT INTO stored_credentials (reference, credential_type, source) "
-            "VALUES (?, 'api_key', 'legacy')",
-            (legacy_reference,),
+            "INSERT INTO stored_credentials (reference, credential_type, source, user_id) "
+            "VALUES (?, 'api_key', 'legacy', ?)",
+            (legacy_reference, api_client.user_id),
         )
 
     response = api_client.put(

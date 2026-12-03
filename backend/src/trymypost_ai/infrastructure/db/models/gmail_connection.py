@@ -2,9 +2,10 @@ from sqlalchemy import Column, DateTime, String
 from sqlalchemy.sql import func
 
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class GmailConnection(Base):
+class GmailConnection(UserOwned, Base):
     __tablename__ = "gmail_connections"
 
     id = Column(String(36), primary_key=True, default="primary")

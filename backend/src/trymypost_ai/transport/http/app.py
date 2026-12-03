@@ -4,7 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect, update
@@ -27,6 +27,8 @@ from trymypost_ai.infrastructure.db.session import (
     init_db,
 )
 from trymypost_ai.infrastructure.db.models.email_generation import EmailGeneration
+from trymypost_ai.transport.http.auth_dependencies import require_user
+from trymypost_ai.transport.http.auth_routes import account_router, public_router
 from trymypost_ai.transport.http.routes import router as api_router
 from trymypost_ai.transport.http.business_routes import router as business_router
 from trymypost_ai.transport.http.resume_analysis_routes import router as resume_analysis_router
@@ -117,9 +119,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(api_router, prefix=settings.api_prefix)
-app.include_router(business_router, prefix=settings.api_prefix)
-app.include_router(resume_analysis_router, prefix=settings.api_prefix)
+app.include_router(public_router, prefix=settings.api_prefix)
+app.include_router(account_router, prefix=settings.api_prefix)
+_protected = [Depends(require_user)]
+app.include_router(api_router, prefix=settings.api_prefix, dependencies=_protected)
+app.include_router(business_router, prefix=settings.api_prefix, dependencies=_protected)
+app.include_router(resume_analysis_router, prefix=settings.api_prefix, dependencies=_protected)
 
 from trymypost_ai.integrations.image.image_service import get_media_dir
 

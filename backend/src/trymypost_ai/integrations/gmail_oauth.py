@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 from sqlalchemy import select
 
+from trymypost_ai.infrastructure.db.tenancy import singleton_id
 from trymypost_ai.infrastructure.credentials import CredentialReference, get_credential_store
 from trymypost_ai.infrastructure.db.models.gmail_connection import GmailConnection
 from trymypost_ai.infrastructure.db.session import AsyncSessionLocal
@@ -161,7 +162,7 @@ class GmailOAuthManager:
                 await asyncio.to_thread(store.set, client_secret_ref, transaction.client_secret)
                 await asyncio.to_thread(store.set, refresh_ref, refresh_token)
                 async with AsyncSessionLocal() as db:
-                    existing = await db.get(GmailConnection, "primary")
+                    existing = await db.get(GmailConnection, singleton_id())
                     old_refs = []
                     if existing:
                         old_refs = [existing.client_secret_credential_ref, existing.refresh_token_credential_ref]
@@ -172,7 +173,7 @@ class GmailOAuthManager:
                         existing.connected_at = datetime.now(timezone.utc)
                     else:
                         db.add(GmailConnection(
-                            id="primary", email=email, client_id=transaction.client_id,
+                            id=singleton_id(), email=email, client_id=transaction.client_id,
                             client_secret_credential_ref=str(client_secret_ref),
                             refresh_token_credential_ref=str(refresh_ref),
                         ))

@@ -12,6 +12,7 @@ import uuid
 from dataclasses import asdict
 from pydantic import SecretStr
 
+from trymypost_ai.infrastructure.db.tenancy import singleton_id
 from trymypost_ai.infrastructure.config import get_settings as get_app_settings
 from trymypost_ai.infrastructure.provider_errors import classify_provider_error
 from trymypost_ai.infrastructure.candidate_resume import store_resume, resume_chunk, remove_resume, registered_resume
@@ -50,7 +51,6 @@ from trymypost_ai.transport.http.schemas.post import (
     ToggleFavoriteRequest, UpdateTagsRequest, CodeFromPostRequest,
     CodeFromPostResponse, SuggestTopicsRequest, SuggestTopicsResponse,
     UpdateEditorialStatusRequest, CalendarItem,
-    HealthResponse,
 )
 from trymypost_ai.transport.http.schemas.code_example import CodeExampleResponse
 from trymypost_ai.transport.http.schemas.code_preset import CodePresetCreate, CodePresetResponse
@@ -192,7 +192,7 @@ async def resume_improvements(request: ImprovementsRequest, db: AsyncSession = D
 
 @router.get("/integrations/gmail")
 async def get_gmail_connection(db: AsyncSession = Depends(get_db)):
-    connection = await db.get(GmailConnection, "primary")
+    connection = await db.get(GmailConnection, singleton_id())
     return {"connected": bool(connection), "email": connection.email if connection else None}
 
 
@@ -222,7 +222,7 @@ async def cancel_gmail_oauth(transaction_id: str):
 
 @router.delete("/integrations/gmail")
 async def disconnect_gmail(db: AsyncSession = Depends(get_db)):
-    connection = await db.get(GmailConnection, "primary")
+    connection = await db.get(GmailConnection, singleton_id())
     if not connection:
         return {"connected": False}
     store = get_credential_store()
@@ -263,11 +263,6 @@ def _provider_http_error(error: BaseException) -> HTTPException:
         "operation_failed": 500,
     }[code]
     return HTTPException(status_code=status_code, detail=code)
-
-
-@router.get("/health", response_model=HealthResponse)
-async def health_check():
-    return HealthResponse(status="ok", version="1.0.0")
 
 
 @router.post("/posts/generate", response_model=GeneratePostResponse)
@@ -1322,7 +1317,7 @@ async def send_email_with_gmail(
         raise HTTPException(status_code=404, detail="email_not_found")
     if email_record.send_status in {"sending", "sent", "unknown"}:
         raise HTTPException(status_code=409, detail=f"email_send_{email_record.send_status}")
-    connection = await db.get(GmailConnection, "primary")
+    connection = await db.get(GmailConnection, singleton_id())
     if not connection:
         raise HTTPException(status_code=409, detail="gmail_not_connected")
     recipient = request.recipient.strip()

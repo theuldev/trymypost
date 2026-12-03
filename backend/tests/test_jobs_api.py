@@ -45,7 +45,7 @@ def start_task_stub(monkeypatch):
     return created
 
 
-def _seed_analysis(test_db_path, analysis_id="analysis-1", **overrides):
+def _seed_analysis(test_db_path, owner_id, analysis_id="analysis-1", **overrides):
     """Insere uma análise concluída direto no SQLite de teste."""
 
     async def _run():
@@ -56,6 +56,7 @@ def _seed_analysis(test_db_path, analysis_id="analysis-1", **overrides):
         async with factory() as db:
             db.add(JobApplicationAnalysis(
                 id=analysis_id,
+                user_id=owner_id,
                 task_id="task-1",
                 job_description=JOB_DESCRIPTION,
                 job_url=None,
@@ -223,7 +224,7 @@ class TestJobsTaskStatus:
 
 class TestJobsHistory:
     def test_lista_historico(self, api_client, test_db_path):
-        _seed_analysis(test_db_path)
+        _seed_analysis(test_db_path, api_client.user_id)
         response = api_client.get(f"{API}/jobs/history")
         assert response.status_code == 200
         data = response.json()
@@ -240,7 +241,7 @@ class TestJobsHistory:
         assert response.json()["total"] == 0
 
     def test_busca_no_historico(self, api_client, test_db_path):
-        _seed_analysis(test_db_path)
+        _seed_analysis(test_db_path, api_client.user_id)
         assert api_client.get(
             f"{API}/jobs/history", params={"search": "Empresa X"}
         ).json()["total"] == 1
@@ -249,7 +250,7 @@ class TestJobsHistory:
         ).json()["total"] == 0
 
     def test_detalhe_completo(self, api_client, test_db_path):
-        _seed_analysis(test_db_path)
+        _seed_analysis(test_db_path, api_client.user_id)
         response = api_client.get(f"{API}/jobs/history/analysis-1")
         assert response.status_code == 200
         data = response.json()
@@ -264,7 +265,7 @@ class TestJobsHistory:
         assert data["knowledge_base_available"] is True
 
     def test_delete_e_404s(self, api_client, test_db_path):
-        _seed_analysis(test_db_path)
+        _seed_analysis(test_db_path, api_client.user_id)
         assert api_client.delete(f"{API}/jobs/history/analysis-1").status_code == 200
         assert api_client.get(f"{API}/jobs/history/analysis-1").status_code == 404
         assert api_client.delete(f"{API}/jobs/history/analysis-1").status_code == 404

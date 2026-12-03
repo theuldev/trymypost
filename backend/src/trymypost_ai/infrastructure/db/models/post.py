@@ -7,6 +7,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
 class PostStatus(str, enum.Enum):
@@ -24,7 +25,7 @@ class EditorialStatus(str, enum.Enum):
     PUBLISHED = "published"
 
 
-class PostHistory(Base):
+class PostHistory(UserOwned, Base):
     __tablename__ = "posts"
 
     id = Column(String(36), primary_key=True, index=True)
@@ -78,7 +79,7 @@ class PostHistory(Base):
     )
 
 
-class GenerationTask(Base):
+class GenerationTask(UserOwned, Base):
     __tablename__ = "generation_tasks"
 
     id = Column(String(36), primary_key=True, index=True)

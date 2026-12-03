@@ -60,7 +60,7 @@ def test_saved_document_preview_reads_sqlite_without_embeddings(api_client, test
 
     api_client.get(f"{API}/documents")
     with sqlite3.connect(test_db_path) as connection:
-        connection.execute("INSERT INTO rag_documents (id,title,content,chunk_count,embedding_model,vector_dim,source) VALUES (?,?,?,?,?,?,?)", ("saved-1", "Resume", "Experience: Engineer at Example Ltd, 2020 - present", 0, "local", 1, "document"))
+        connection.execute("INSERT INTO rag_documents (id,title,content,chunk_count,embedding_model,vector_dim,source,user_id) VALUES (?,?,?,?,?,?,?,?)", ("saved-1", "Resume", "Experience: Engineer at Example Ltd, 2020 - present", 0, "local", 1, "document", api_client.user_id))
 
     async def forbidden(*args, **kwargs):
         raise AssertionError("embeddings accessed")

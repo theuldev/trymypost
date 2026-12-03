@@ -3,9 +3,10 @@ import uuid
 from sqlalchemy import Column, String, Text, DateTime, Index
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class SuggestedTopic(Base):
+class SuggestedTopic(UserOwned, Base):
     __tablename__ = "suggested_topics"
 
     id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))

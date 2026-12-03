@@ -1,9 +1,10 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Index
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class PostUsage(Base):
+class PostUsage(UserOwned, Base):
     __tablename__ = "post_usage"
 
     id = Column(String(36), primary_key=True, index=True)

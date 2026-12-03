@@ -34,6 +34,8 @@ dependencies = [
   "SQLAlchemy==2.0.36",
   "tavily-python==0.7.7",
   "uvicorn[standard]==0.32.0",
+  "argon2-cffi>=25.1.0",
+  "pyjwt>=2.15.1",
 ]
 
 [project.scripts]

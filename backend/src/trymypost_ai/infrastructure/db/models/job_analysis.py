@@ -2,9 +2,10 @@ from datetime import datetime
 from sqlalchemy import Column, String, Text, Integer, JSON, DateTime
 from sqlalchemy.sql import func
 from trymypost_ai.infrastructure.db.session import Base
+from trymypost_ai.infrastructure.db.tenancy import UserOwned
 
 
-class JobAnalysis(Base):
+class JobAnalysis(UserOwned, Base):
     __tablename__ = "job_analyses"
 
     id = Column(String(36), primary_key=True, index=True)
