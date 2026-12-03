@@ -8,14 +8,17 @@ import {
   Save,
   Loader2,
   Code2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { cn } from "@/utils/cn";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Button, IconButton } from "@/components/ui";
 import { Input, Textarea, Select, Switch, Label } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
-import { codeApi, codePresetsApi } from "@/services/posts";
+import { codePresetsApi } from "@/services/posts";
 import { useUIStore } from "@/store";
 import { useTranslation } from "@/i18n";
+import { copyPng, saveBlob } from "@/platform/native";
+import type { CodePreset } from "@/types";
 import html2canvas from "html2canvas";
 import { CodeImagePreview } from "../components/CodeImagePreview";
 import {
@@ -31,18 +34,6 @@ import {
   getWindowStyleOptions,
 } from "../constants";
 
-interface Preset {
-  name: string;
-  theme: string;
-  language: string;
-  syntaxTheme?: string;
-  fontFamily: string;
-  fontSize: string;
-  padding: string;
-  windowStyle: string;
-  showLineNumbers: boolean;
-}
-
 export function CodeImagePage() {
   const { addToast } = useUIStore();
   const { t } = useTranslation();
@@ -54,17 +45,15 @@ export function CodeImagePage() {
   } | null;
   const previewRef = useRef<HTMLDivElement>(null);
 
-  const [mode, setMode] = useState<"code" | "post">("code");
   const [code, setCode] = useState<string>(
     navState?.initialCode ??
       'function calculateTotal(items) {\n  return items.reduce((sum, item) => sum + item.price, 0);\n}'
   );
-  const [postText, setPostText] = useState<string>("");
   const [title, setTitle] = useState<string>(navState?.initialTitle ?? "index.ts");
   const [language, setLanguage] = useState<string>(navState?.initialLanguage ?? "typescript");
   const [theme, setTheme] = useState<string>("vs2022-blue");
   const [syntaxTheme, setSyntaxTheme] = useState<string>(DEFAULT_SYNTAX_THEME);
-  const [fontFamily, setFontFamily] = useState<string>(FONT_FAMILIES[0].value);
+  const [fontFamily, setFontFamily] = useState<string>(FONT_FAMILIES[0]?.value ?? "Consolas");
   const [fontSize, setFontSize] = useState<string>("14px");
   const [padding, setPadding] = useState<string>("36px");
   const [windowStyle, setWindowStyle] = useState<string>("mac");
@@ -72,27 +61,8 @@ export function CodeImagePage() {
   const [isRendering, setIsRendering] = useState<boolean>(false);
   const [showSavePreset, setShowSavePreset] = useState<boolean>(false);
   const [newPresetName, setNewPresetName] = useState<string>("");
-  const [presetToDelete, setPresetToDelete] = useState<any | null>(null);
-  const [presets, setPresets] = useState<Preset[]>(() => {
-    try {
-      const saved = localStorage.getItem("code_image_presets");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [presetToDelete, setPresetToDelete] = useState<CodePreset | null>(null);
 
-  const generateCodeMutation = useMutation({
-    mutationFn: (data: { post: string }) => codeApi.fromPost({ post: data.post }),
-    onSuccess: (data) => {
-      setCode(data.code);
-      if (data.language) setLanguage(data.language.toLowerCase());
-      if (data.title) setTitle(data.title);
-      addToast({ type: "success", message: t("codeimg.toastCodeExtracted") });
-      setMode("code");
-    },
-    onError: () => addToast({ type: "error", message: t("codeimg.toastExtractError") }),
-  });
 
   const handleCopy = async () => {
     if (!previewRef.current) return;
@@ -103,12 +73,14 @@ export function CodeImagePage() {
         useCORS: true,
         backgroundColor: null,
       });
-      canvas.toBlob(async (blob) => {
-        if (blob) {
-          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-          addToast({ type: "success", message: t("codeimg.toastImageCopied") });
-        }
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((image) => {
+          if (image) resolve(image);
+          else reject(new Error("Could not render image"));
+        }, "image/png");
       });
+      await copyPng(blob);
+      addToast({ type: "success", message: t("codeimg.toastImageCopied") });
     } catch {
       addToast({ type: "error", message: t("codeimg.toastCopyError") });
     } finally {
@@ -125,10 +97,14 @@ export function CodeImagePage() {
         useCORS: true,
         backgroundColor: null,
       });
-      const link = document.createElement("a");
-      link.download = `code-${title || "snippet"}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((image) => {
+          if (image) resolve(image);
+          else reject(new Error("Could not render image"));
+        }, "image/png");
+      });
+      const saved = await saveBlob(blob, `code-${title || "snippet"}.png`);
+      if (!saved) return;
       addToast({ type: "success", message: t("codeimg.toastDownloadStarted") });
     } catch {
       addToast({ type: "error", message: t("codeimg.toastDownloadError") });
@@ -141,10 +117,10 @@ export function CodeImagePage() {
     queryKey: ["code-presets"],
     queryFn: () => codePresetsApi.list(),
   });
-  const serverPresets: any[] = Array.isArray(serverPresetsData) ? serverPresetsData : [];
+  const serverPresets = serverPresetsData ?? [];
 
   const savePresetMutation = useMutation({
-    mutationFn: (presetData: any) => codePresetsApi.create(presetData),
+    mutationFn: (presetData: Omit<CodePreset, "id" | "created_at">) => codePresetsApi.create(presetData),
     onSuccess: () => {
       refetchPresets();
       setShowSavePreset(false);
@@ -179,16 +155,15 @@ export function CodeImagePage() {
     });
   };
 
-  const handleApplyPreset = (p: any) => {
+  const handleApplyPreset = (p: CodePreset) => {
     if (p.theme) setTheme(p.theme);
     if (p.language) setLanguage(p.language);
-    setSyntaxTheme(p.syntax_theme || p.syntaxTheme || DEFAULT_SYNTAX_THEME);
-    if (p.font_family || p.fontFamily) setFontFamily(p.font_family || p.fontFamily);
-    if (p.font_size || p.fontSize) setFontSize(p.font_size || p.fontSize);
+    setSyntaxTheme(p.syntax_theme || DEFAULT_SYNTAX_THEME);
+    setFontFamily(p.font_family);
+    setFontSize(p.font_size);
     if (p.padding) setPadding(p.padding);
-    if (p.window_style || p.windowStyle) setWindowStyle(p.window_style || p.windowStyle);
-    if (p.show_line_numbers !== undefined) setShowLineNumbers(p.show_line_numbers);
-    else if (p.showLineNumbers !== undefined) setShowLineNumbers(p.showLineNumbers);
+    setWindowStyle(p.window_style);
+    setShowLineNumbers(p.show_line_numbers);
     addToast({ type: "info", message: t("codeimg.toastPresetApplied", { name: p.name }) });
   };
 
@@ -201,54 +176,18 @@ export function CodeImagePage() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="mx-auto max-w-2xl text-center mb-8">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-900/20">
-            <Code2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          </div>
-          <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-            {t("codeimg.title")}
-          </h1>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-            {t("codeimg.description")}
-          </p>
-        </header>
+        <PageHeader
+          title={t("codeimg.title")}
+          description={t("codeimg.description")}
+          leading={<Code2 className="h-5 w-5" aria-hidden="true" />}
+        />
 
         <div className="space-y-6">
           {/* Conteúdo */}
-          <section className="rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-900">
-            <div className="border-b border-surface-200 px-4 py-2.5 dark:border-surface-800">
-              <div className="flex items-center gap-1 rounded-md bg-surface-100 p-1 dark:bg-surface-800 w-fit">
-                <button
-                  type="button"
-                  onClick={() => setMode("code")}
-                  className={cn(
-                    "rounded px-3 py-1 text-[11px] font-medium transition-colors",
-                    mode === "code"
-                      ? "bg-white text-surface-900 shadow-sm dark:bg-surface-700 dark:text-surface-50"
-                      : "text-surface-500 hover:text-surface-700 dark:hover:text-surface-300"
-                  )}
-                >
-                  {t("codeimg.tabCode")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("post")}
-                  className={cn(
-                    "rounded px-3 py-1 text-[11px] font-medium transition-colors",
-                    mode === "post"
-                      ? "bg-white text-surface-900 shadow-sm dark:bg-surface-700 dark:text-surface-50"
-                      : "text-surface-500 hover:text-surface-700 dark:hover:text-surface-300"
-                  )}
-                >
-                  {t("codeimg.tabFromPost")}
-                </button>
-              </div>
-            </div>
-
+          <section className="rounded-lg border border-surface-200 bg-white dark:border-border-subtle dark:bg-surface-900">
             <div className="space-y-3 p-4">
-              {mode === "code" ? (
                 <>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -272,35 +211,13 @@ export function CodeImagePage() {
                     />
                   </div>
                 </>
-              ) : (
-                <>
-                  <div>
-                    <Label className="mb-1 text-[11px]">{t("codeimg.labelPostText")}</Label>
-                    <Textarea
-                      value={postText}
-                      onChange={setPostText}
-                      placeholder={t("codeimg.placeholderPostText")}
-                      rows={5}
-                    />
-                  </div>
-                  <div className="flex justify-end">
-                    <Button
-                      size="sm"
-                      onClick={() => generateCodeMutation.mutate({ post: postText })}
-                      loading={generateCodeMutation.isPending}
-                    >
-                      {generateCodeMutation.isPending ? t("codeimg.generating") : t("codeimg.generateCode")}
-                    </Button>
-                  </div>
-                </>
-              )}
             </div>
           </section>
 
           {/* Aparência */}
-          <section className="rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-900">
-            <div className="border-b border-surface-200 px-4 py-2.5 dark:border-surface-800">
-              <h2 className="text-xs font-semibold text-surface-900 dark:text-surface-50">
+          <section className="rounded-lg border border-surface-200 bg-white dark:border-border-subtle dark:bg-surface-900">
+            <div className="border-b border-surface-200 px-4 py-2.5 dark:border-border-subtle">
+              <h2 className="text-xs font-semibold text-surface-900 dark:text-ink-primary">
                 {t("codeimg.sectionAppearance")}
               </h2>
             </div>
@@ -342,10 +259,10 @@ export function CodeImagePage() {
                       type="button"
                       onClick={() => setTheme(opt.value)}
                       className={cn(
-                        "h-7 rounded-md border transition-all",
+                        "h-8 rounded-md border transition-[background-color,border-color,color]",
                         theme === opt.value
                           ? "border-primary-500 ring-2 ring-primary-500/20"
-                          : "border-surface-200 dark:border-surface-700 hover:border-surface-400"
+                          : "border-surface-200 dark:border-border-subtle hover:border-surface-400"
                       )}
                       style={{ background: opt.gradient }}
                       title={opt.label}
@@ -357,9 +274,9 @@ export function CodeImagePage() {
           </section>
 
           {/* Pré-visualização */}
-          <section className="overflow-hidden rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-900">
-            <div className="border-b border-surface-200 px-4 py-2.5 dark:border-surface-800">
-              <h2 className="text-xs font-semibold text-surface-900 dark:text-surface-50">
+          <section className="overflow-hidden rounded-lg border border-surface-200 bg-white dark:border-border-subtle dark:bg-surface-900">
+            <div className="border-b border-surface-200 px-4 py-2.5 dark:border-border-subtle">
+              <h2 className="text-xs font-semibold text-surface-900 dark:text-ink-primary">
                 {t("codeimg.previewLabel")}
               </h2>
             </div>
@@ -382,9 +299,9 @@ export function CodeImagePage() {
           </section>
 
           {/* Presets */}
-          <section className="rounded-lg border border-surface-200 bg-white dark:border-surface-800 dark:bg-surface-900">
-            <div className="flex items-center justify-between border-b border-surface-200 px-4 py-2.5 dark:border-surface-800">
-              <h2 className="text-xs font-semibold text-surface-900 dark:text-surface-50">
+          <section className="rounded-lg border border-surface-200 bg-white dark:border-border-subtle dark:bg-surface-900">
+            <div className="flex items-center justify-between border-b border-surface-200 px-4 py-2.5 dark:border-border-subtle">
+              <h2 className="text-xs font-semibold text-surface-900 dark:text-ink-primary">
                 {t("codeimg.savedPresets")}
               </h2>
               <Button
@@ -404,7 +321,7 @@ export function CodeImagePage() {
                     <div
                       key={p.id || i}
                       onClick={() => handleApplyPreset(p)}
-                      className="flex items-center gap-1.5 px-2 py-1 text-[10px] rounded border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800 hover:border-primary-500 cursor-pointer transition-colors"
+                      className="flex items-center gap-1.5 px-2 py-1 text-[10px] rounded border border-surface-200 dark:border-border-subtle bg-surface-50 dark:bg-surface-800 hover:border-primary-500 cursor-pointer transition-colors"
                     >
                       <span
                         className="w-2 h-2 rounded-full"
@@ -434,7 +351,7 @@ export function CodeImagePage() {
           </section>
 
           {/* Ações */}
-          <div className="flex flex-col gap-3 border-t border-surface-200 pt-6 dark:border-surface-800 sm:flex-row sm:justify-end">
+          <div className="flex flex-col gap-3 border-t border-surface-200 pt-6 dark:border-border-subtle sm:flex-row sm:justify-end">
             <Button
               variant="secondary"
               size="md"

@@ -28,14 +28,14 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
               {index > 0 && (
                 <span
                   aria-hidden="true"
-                  className="shrink-0 select-none font-medium text-surface-300 dark:text-surface-600"
+                  className="shrink-0 select-none font-medium text-surface-300 dark:text-ink-disabled"
                 >
                   &gt;
                 </span>
               )}
               {isLast || (!item.to && !item.onClick) ? (
                 <span
-                  className="truncate font-medium text-surface-900 dark:text-surface-100"
+                  className="truncate font-medium text-surface-900 dark:text-ink-primary"
                   aria-current={isLast ? "page" : undefined}
                 >
                   {item.label}

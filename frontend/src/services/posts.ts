@@ -16,6 +16,8 @@ import type {
   PostEdit,
   CodePreset,
   AppSettings,
+  AppSettingsUpdate,
+  CredentialType,
   UpdateEditorialStatusRequest,
   CalendarItem,
   PostUsageSummary,
@@ -81,12 +83,12 @@ export const postsApi = {
 
   getEdits: (id: string) =>
     api.get<PostEdit[]>(`/history/${id}/edits`),
-  
+
 }
 
 export const topicsApi = {
-  suggest: (data: SuggestTopicsRequest) =>
-    api.post<SuggestTopicsResponse>('/topics/suggest', data),
+  suggest: (data: SuggestTopicsRequest, signal?: AbortSignal) =>
+    api.post<SuggestTopicsResponse>('/topics/suggest', data, { signal }),
 }
 
 export const codeApi = {
@@ -102,7 +104,11 @@ export const codePresetsApi = {
 
 export const settingsApi = {
   get: () => api.get<AppSettings>('/settings'),
-  update: (data: Partial<AppSettings>) => api.put<AppSettings>('/settings', data),
+  update: (data: AppSettingsUpdate) => api.put<AppSettings>('/settings', data),
+  selectCredential: (type: CredentialType, reference: string) =>
+    api.put<AppSettings>(`/settings/credentials/${type}/select`, { reference }),
+  deleteCredential: (type: CredentialType, reference: string) =>
+    api.delete(`/settings/credentials/${type}/${reference}`),
 }
 
 export const healthApi = {

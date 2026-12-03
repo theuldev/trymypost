@@ -1,16 +1,3 @@
-export interface UserProfile {
-  id: string;
-  full_name?: string;
-  phone?: string;
-  whatsapp?: string;
-  linkedin_url?: string;
-  github_url?: string;
-  experience_summary?: string;
-  salary_expectation?: string;
-  created_at: string;
-  updated_at: string;
-}
-
 export interface ExtractedJobInfo {
   job_title?: string;
   company_name?: string;
@@ -30,6 +17,10 @@ export interface EmailGenerationResult {
   body: string;
   extracted_info: ExtractedJobInfo;
   email_id?: string;
+  send_status?: 'not_sent' | 'sending' | 'sent' | 'failed' | 'unknown';
+  sent_at?: string | null;
+  sent_from_email?: string | null;
+  gmail_message_id?: string | null;
 }
 
 export interface EmailGenerationHistoryItem {
@@ -39,6 +30,9 @@ export interface EmailGenerationHistoryItem {
   recipient_email?: string;
   subject: string;
   created_at: string;
+  send_status?: 'not_sent' | 'sending' | 'sent' | 'failed' | 'unknown';
+  sent_at?: string | null;
+  sent_from_email?: string | null;
 }
 
 export interface GenerateEmailRequest {

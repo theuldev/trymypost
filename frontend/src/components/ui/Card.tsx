@@ -12,22 +12,22 @@ export interface CardProps {
 export const Card = forwardRef<HTMLDivElement, CardProps>(
   ({ variant = 'default', padding = 'md', className, children, ...props }, ref) => {
     const variantClasses = {
-      default: 'bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 shadow-card hover:shadow-card-hover transition-shadow duration-200',
-      bordered: 'bg-white dark:bg-surface-900 border-2 border-surface-200 dark:border-surface-700',
-      elevated: 'bg-white dark:bg-surface-900 shadow-lg border border-surface-100 dark:border-surface-800',
+      default: 'bg-white dark:bg-route border border-surface-200 dark:border-border-subtle',
+      bordered: 'bg-white dark:bg-route border border-surface-300 dark:border-border-hover',
+      elevated: 'bg-white dark:bg-elevated border border-surface-200 dark:border-border-subtle',
     }
 
     const paddingClasses = {
       none: '',
       sm: 'p-3',
-      md: 'p-5',
-      lg: 'p-6',
+      md: 'p-4',
+      lg: 'p-5',
     }
 
     return (
       <div
         ref={ref}
-        className={cn('rounded-xl', variantClasses[variant], paddingClasses[padding], className)}
+        className={cn('min-w-0 rounded-xl', variantClasses[variant], paddingClasses[padding], className)}
         {...props}
       >
         {children}
@@ -40,7 +40,7 @@ Card.displayName = 'Card'
 
 export const CardHeader = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => (
-    <div ref={ref} className={cn('px-5 py-4 border-b border-surface-200 dark:border-surface-700', className)} {...props}>
+    <div ref={ref} className={cn('px-4 py-3 border-b border-surface-200 dark:border-border-subtle', className)} {...props}>
       {children}
     </div>
   )
@@ -50,7 +50,7 @@ CardHeader.displayName = 'CardHeader'
 
 export const CardBody = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => (
-    <div ref={ref} className={cn('p-5', className)} {...props}>
+    <div ref={ref} className={cn('p-4', className)} {...props}>
       {children}
     </div>
   )
@@ -60,7 +60,7 @@ CardBody.displayName = 'CardBody'
 
 export const CardFooter = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => (
-    <div ref={ref} className={cn('px-5 py-4 border-t border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50 rounded-b-xl flex items-center gap-3', className)} {...props}>
+    <div ref={ref} className={cn('px-4 py-3 border-t border-surface-200 dark:border-border-subtle bg-surface-50 dark:bg-elevated rounded-b-xl flex items-center gap-3', className)} {...props}>
       {children}
     </div>
   )

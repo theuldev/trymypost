@@ -1,0 +1,76 @@
+# TryMyPost
+
+Gere posts, e-mails de candidatura e análises de vagas com IA, avalie seu
+currículo e preencha formulários de candidatura com a extensão de navegador.
+Cada conta tem seus próprios dados.
+
+| Pasta | O que é |
+| --- | --- |
+| `frontend/` | App web (React + TypeScript + Vite + Tailwind) |
+| `backend/` | API e motor de IA (FastAPI, SQLAlchemy, Alembic, LangChain, Chroma) |
+| `extension/` | Extensão Chrome/Brave "TryMyPost Autofill" (ver `extension/README.md`) |
+| `docs/migration/` | Plano e decisões da migração desktop → web |
+
+## Rodar localmente (sem Docker)
+
+Requisitos: Node 24+, pnpm, Python 3.12 e [uv](https://docs.astral.sh/uv/).
+No PowerShell, na raiz do repositório:
+
+```powershell
+.\scripts\dev.ps1          # instala dependências e sobe API (:8000) + app (:5173)
+.\scripts\dev.ps1 -Test    # roda os testes do backend e do frontend
+```
+
+Abra `http://localhost:5173`, crie uma conta e configure o provedor de IA em
+**Configurações**. Para a extensão, siga `extension/README.md`.
+
+O banco é um único arquivo **SQLite** (modo WAL, sem servidor de banco e sem custo)
+e os vetores do RAG ficam em Chroma em disco, ambos em `backend/.data/`. Faça
+backup copiando essa pasta com a API parada. Copie `.env.example` para `.env`
+para mudar caminhos e chaves.
+
+## Configuração do backend
+
+| Variável | Para quê | Padrão |
+| --- | --- | --- |
+| `TRYMYPOST_DATA_DIR` | Banco SQLite, mídia, vetores, currículos e segredos | `backend/.data` |
+| `DATABASE_URL` | Caminho do arquivo SQLite (`sqlite+aiosqlite:///…`); outros bancos são recusados | `<TRYMYPOST_DATA_DIR>/trymypost.sqlite3` |
+| `JWT_SECRET` | Assinatura dos tokens de login. **Defina em qualquer ambiente compartilhado** | gerado em `.data/jwt_secret` |
+| `SECRETS_ENCRYPTION_KEY` | Chave(s) Fernet das chaves de API salvas, mais nova primeiro, separadas por vírgula. **Defina em produção** | gerada em `.data/secrets.key` |
+| `REGISTRATION_OPEN` | `false` fecha novos cadastros | `true` |
+| `MAX_ACTIVE_TASKS_PER_USER` | Gerações simultâneas por conta (`0` = sem limite) | `3` |
+| `PUBLIC_BASE_URL` | Endereço público da API, usado no redirect do OAuth do Gmail | `http://localhost:8000` |
+| `CORS_ORIGINS` | Lista JSON de origens do navegador permitidas | `localhost:5173` |
+| `GOOGLE_API_KEY`, `TAVILY_API_KEY` | Chaves padrão do servidor (cada conta pode salvar as suas em Configurações) | vazio |
+
+## Segurança e isolamento
+
+- Login por e-mail e senha (argon2) com token JWT; todas as rotas, exceto
+  `/health`, `/auth/register`, `/auth/login` e o callback do Gmail, exigem token.
+- Todas as tabelas de dados têm `user_id`; um filtro central do SQLAlchemy
+  restringe consultas e atualizações à conta autenticada, e os trechos de
+  documentos no Chroma carregam o `user_id`. Há testes de isolamento entre
+  contas em `backend/tests/test_tenancy.py` e `test_rag_tenancy.py`.
+- Chaves de API e tokens do Gmail ficam criptografados em disco (Fernet).
+- Limitações conhecidas: arquivos em `/media` são públicos para quem souber o
+  nome (UUID não adivinhável); limites de tentativa de login são por processo.
+
+## Build de produção (sem Docker)
+
+```powershell
+cd frontend; pnpm install --frozen-lockfile; pnpm build      # gera frontend/dist
+cd ..\backend; uv sync --locked --no-dev
+uv run python -m trymypost_ai --host 0.0.0.0 --port 8000
+```
+
+Sirva `frontend/dist` por um servidor web com fallback para `index.html` e
+encaminhe `/api` e `/media` para a API, sempre por HTTPS.
+
+## Estado da migração
+
+Veja `docs/migration/IMPLEMENTATION-PLAN.md`. Em resumo: frontend, backend,
+autenticação, isolamento por conta, segredos no servidor, Gmail OAuth web e
+extensão via HTTPS estão implementados e cobertos por testes automatizados.
+**Não verificados neste ambiente:** o fluxo real de consentimento do Google e a
+extensão carregada num navegador real. SQLite atende bem uma instância única;
+para várias réplicas da API seria preciso outro banco (fora do escopo atual).

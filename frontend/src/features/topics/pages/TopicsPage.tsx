@@ -1,15 +1,19 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import { Lightbulb, Sparkles } from "lucide-react";
+import { useGenerationNavigate as useNavigate } from "@/hooks/useGenerationNavigate";
+import { Lightbulb, Sparkles } from "@/components/ui/icons";
+import { PageHeader } from "@/components/ui/PageHeader";
 
 import { Button } from "@/components/ui/Button";
 import { Select, Textarea } from "@/components/ui";
 import { GenerationLoadingOverlay } from "@/components/ui/GenerationLoadingOverlay";
 import { topicsApi } from "@/services/posts";
+import { getApiErrorDetail, isRequestCancelled } from "@/services/api";
+import { getServiceErrorMessage } from "@/platform/serviceErrors";
 import { useTopicsFormStore, useUIStore } from "@/store";
 import { useTranslation } from "@/i18n";
-import type { TopicSuggestion } from "@/types";
+import { useWorkspaceBusy } from '@/store/scope';
+import type { SuggestTopicsRequest, TopicSuggestion } from "@/types";
 
 const COUNTRY_OPTIONS = [
   { value: "Brazil", labelKey: "topics.country.brazil" },
@@ -42,22 +46,39 @@ export function TopicsPage() {
   const [quantity, setQuantity] = useState(draft?.quantity ?? 5);
   const [selectedCountry, setSelectedCountry] = useState(draft?.country ?? "Brazil");
   const [isLoading, setIsLoading] = useState(false);
+  useWorkspaceBusy(isLoading);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const transformTopics = (apiTopics: any[]): TopicSuggestion[] => {
+  const transformTopics = (apiTopics: Array<{
+    topic?: string;
+    title?: string;
+    justification?: string;
+    description?: string;
+    suggested_format?: string;
+    angle?: string;
+    suggested_hashtags?: string[];
+  }>): TopicSuggestion[] => {
     return apiTopics.map((t) => ({
-      title: t.topic || "",
-      description: t.justification || "",
+      title: t.topic || t.title || "",
+      description: t.justification || t.description || "",
       suggested_format: t.suggested_format || "Any format",
-      angle: t.angle || t.justification || "",
+      angle: t.angle || t.justification || t.description || "",
       suggested_hashtags: t.suggested_hashtags || [],
     }));
   };
 
   const suggestMutation = useMutation({
-    mutationFn: topicsApi.suggest,
+    mutationFn: (data: SuggestTopicsRequest) => {
+      const controller = new AbortController();
+      abortRef.current = controller;
+      return topicsApi.suggest(data, controller.signal);
+    },
     onSuccess: (data) => {
       const topics = transformTopics(data.topics);
       setIsLoading(false);
+      setIsCancelling(false);
+      abortRef.current = null;
 
       addToast({
         type: "success",
@@ -70,15 +91,32 @@ export function TopicsPage() {
         },
       });
     },
-    onError: () => {
+    onError: (error: unknown) => {
       setIsLoading(false);
+      setIsCancelling(false);
+      abortRef.current = null;
+
+      // Requisição abortada pelo usuário (cancelar): não é erro.
+      const cancelled = isRequestCancelled(error);
 
       addToast({
-        type: "error",
-        message: t("topics.toast.error"),
+        type: cancelled ? "info" : "error",
+        message: cancelled
+          ? t("topics.toast.cancelled")
+          : getServiceErrorMessage(
+              getApiErrorDetail(error),
+              (key) => t(key)),
       });
     },
   });
+
+  const handleCancel = () => {
+    if (isCancelling) {
+      return;
+    }
+    setIsCancelling(true);
+    abortRef.current?.abort();
+  };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -104,42 +142,38 @@ export function TopicsPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
+      <div className="min-h-screen bg-surface-50 dark:bg-route">
         <GenerationLoadingOverlay
           fullScreen
           isVisible={isLoading}
           title={t("topics.loading.title")}
           subtitle={t("topics.loading.subtitle")}
+          onCancel={handleCancel}
+          isCancelling={isCancelling}
+          cancelLabel={t("common.cancel")}
+          cancellingLabel={t("common.cancelling")}
         />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="mx-auto max-w-2xl text-center">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-yellow-50 dark:bg-yellow-900/20">
-            <Lightbulb className="h-4 w-4 text-yellow-600 dark:text-yellow-400" />
-          </div>
-
-          <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-            {t("topics.page.title")}
-          </h1>
-
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-            {t("topics.page.subtitle")}
-          </p>
-        </header>
+        <PageHeader
+          title={t("topics.page.title")}
+          description={t("topics.page.subtitle")}
+          leading={<Lightbulb className="h-5 w-5" aria-hidden="true" />}
+        />
 
         <form onSubmit={handleSubmit} className="space-y-8">
           <section className="space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
                 {t("topics.context.title")}
               </h2>
 
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
                 {t("topics.context.description")}
               </p>
             </div>
@@ -155,11 +189,11 @@ export function TopicsPage() {
 
           <section className="space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+              <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
                 {t("topics.config.title")}
               </h2>
 
-              <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
                 {t("topics.config.description")}
               </p>
             </div>
@@ -185,7 +219,7 @@ export function TopicsPage() {
             </div>
           </section>
 
-          <div className="flex justify-end border-t border-surface-200 pt-4 dark:border-surface-800">
+          <div className="flex justify-end border-t border-surface-200 pt-4 dark:border-border-subtle">
             <Button
               type="submit"
               loading={isLoading}

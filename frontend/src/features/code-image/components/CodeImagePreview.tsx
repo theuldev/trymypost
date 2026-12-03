@@ -83,7 +83,7 @@ export const CodeImagePreview = forwardRef<HTMLDivElement, CodeImagePreviewProps
     return (
       <div
         ref={ref}
-        className={cn("w-fit transition-all", className)}
+        className={cn("w-fit transition-[opacity,transform]", className)}
         style={{ background: themeObj?.gradient, padding }}
       >
         <div

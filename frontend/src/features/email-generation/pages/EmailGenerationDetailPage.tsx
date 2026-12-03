@@ -3,7 +3,6 @@ import { useNavigate, useParams } from "react-router-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   AlertTriangle,
-  ArrowLeft,
   Briefcase,
   Check,
   Copy,
@@ -16,8 +15,9 @@ import {
   Save,
   Share2,
   Trash2,
-} from "lucide-react"
+} from "@/components/ui/icons"
 import { Badge } from "@/components/ui/Badge"
+import { PageHeader } from "@/components/ui/PageHeader"
 import { Button } from "@/components/ui/Button"
 import { Modal } from "@/components/ui/Modal"
 import { Textarea } from "@/components/ui"
@@ -25,7 +25,8 @@ import { emailApi } from "@/services/emails"
 import { useUIStore } from "@/store"
 import { cn } from "@/utils/cn"
 import { useTranslation } from "@/i18n"
-import type { EmailGenerationResult, ExtractedJobInfo } from "@/types"
+import { copyPageLink, copyText, saveBlob } from "@/platform/native"
+import type { ExtractedJobInfo } from "@/types"
 
 type DetailTab = "email" | "info"
 
@@ -89,7 +90,7 @@ function EmailDetailView({ id }: { id: string }) {
 
   const handleCopy = async (text: string, key: string, message: string) => {
     try {
-      await navigator.clipboard.writeText(text)
+      await copyText(text)
       setCopiedKey(key)
       addToast({ type: "success", message })
       setTimeout(() => setCopiedKey(null), 2000)
@@ -100,25 +101,23 @@ function EmailDetailView({ id }: { id: string }) {
 
   const handleShare = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href)
+      await copyPageLink()
       addToast({ type: "success", message: t("emailGeneration.detail.linkCopied") })
     } catch {
       addToast({ type: "error", message: t("emailGeneration.detail.copyError") })
     }
   }
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!result) return
 
     const content = `To: ${result.recipient_email || t("emailGeneration.results.recipientNotFound")}\nSubject: ${result.subject}\n\n${body}`
 
     const blob = new Blob([content], { type: "text/plain;charset=utf-8" })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = `${result.subject?.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "email"}.txt`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    await saveBlob(
+      blob,
+      `${result.subject?.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "email"}.txt`,
+    )
   }
 
   const startEditing = () => {
@@ -193,7 +192,7 @@ function EmailDetailView({ id }: { id: string }) {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex items-center justify-center">
+      <div className="min-h-screen bg-surface-50 dark:bg-route flex items-center justify-center">
         <div className="animate-pulse space-y-4 w-full max-w-2xl px-4">
           <div className="h-6 bg-surface-200 dark:bg-surface-800 rounded w-1/4" />
           <div className="h-40 bg-surface-200 dark:bg-surface-800 rounded" />
@@ -204,18 +203,16 @@ function EmailDetailView({ id }: { id: string }) {
 
   if (isError || !result) {
     return (
-      <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
+      <div className="min-h-screen bg-surface-50 dark:bg-route">
         <div className="mx-auto flex min-h-screen w-full max-w-3xl items-center justify-center px-4 py-8">
           <div className="w-full max-w-md text-center">
             <div className="mx-auto mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-surface-100 dark:bg-surface-900">
               <AlertTriangle className="h-4 w-4 text-surface-400" />
             </div>
 
-            <h1 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
-              {t("emailGeneration.detail.error.title")}
-            </h1>
+            <PageHeader title={t("emailGeneration.detail.error.title")} className="mb-0 justify-center text-center" />
 
-            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+            <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
               {t("emailGeneration.detail.error.description")}
             </p>
 
@@ -229,13 +226,6 @@ function EmailDetailView({ id }: { id: string }) {
                 {t("emailGeneration.detail.error.retry")}
               </Button>
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate("/emails/history")}
-              >
-                {t("emailGeneration.detail.error.back")}
-              </Button>
             </div>
           </div>
         </div>
@@ -249,9 +239,9 @@ function EmailDetailView({ id }: { id: string }) {
   const fullEmail = `To: ${result.recipient_email || t("emailGeneration.results.recipientNotFound")}\nSubject: ${result.subject}\n\n${body}`
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="border-b border-surface-200 pb-5 dark:border-surface-800">
+        <div className="border-b border-surface-200 pb-5 dark:border-border-subtle">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -261,31 +251,21 @@ function EmailDetailView({ id }: { id: string }) {
 
                 <span className="text-[11px] text-surface-400">{jobTitle}</span>
 
-                <span className="text-surface-300 dark:text-surface-700">•</span>
+                <span className="text-surface-300 dark:text-ink-secondary">•</span>
 
                 <span className="text-[11px] text-surface-400">{companyName}</span>
               </div>
 
-              <h1 className="text-base font-semibold leading-snug text-surface-900 dark:text-surface-50">
-                {result.subject}
-              </h1>
+              <PageHeader title={result.subject} className="mb-0" />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => navigate("/emails/history")}
-                title={t("emailGeneration.detail.back")}
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="sm"
                 onClick={handleShare}
                 title={t("emailGeneration.detail.share")}
+                aria-label={t("emailGeneration.detail.share")}
               >
                 <Share2 className="h-3.5 w-3.5" />
               </Button>
@@ -295,6 +275,7 @@ function EmailDetailView({ id }: { id: string }) {
                 size="sm"
                 onClick={handleDownload}
                 title={t("emailGeneration.detail.downloadTxt")}
+                aria-label={t("emailGeneration.detail.downloadTxt")}
               >
                 <Download className="h-3.5 w-3.5" />
               </Button>
@@ -304,15 +285,16 @@ function EmailDetailView({ id }: { id: string }) {
                 size="sm"
                 onClick={() => setShowDeleteConfirm(true)}
                 title={t("emailGeneration.detail.delete")}
+                aria-label={t("emailGeneration.detail.delete")}
               >
                 <Trash2 className="h-3.5 w-3.5 text-red-500" />
               </Button>
             </div>
           </div>
-        </header>
+        </div>
 
         <section className="mt-6">
-          <div className="mb-6 border-b border-surface-200 dark:border-surface-800">
+          <div className="mb-6 border-b border-surface-200 dark:border-border-subtle">
             <div className="flex flex-wrap gap-1">
               {tabsConfig.map((tab) => {
                 const Icon = tab.icon
@@ -338,7 +320,7 @@ function EmailDetailView({ id }: { id: string }) {
                         className={cn(
                           "rounded-full px-1.5 py-0.5 text-[10px]",
                           activeTab === tab.key
-                            ? "bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                            ? "bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100"
                             : "bg-surface-100 text-surface-500 dark:bg-surface-800"
                         )}
                       >
@@ -354,13 +336,13 @@ function EmailDetailView({ id }: { id: string }) {
           {/* E-MAIL */}
           {activeTab === "email" && (
             <div className="space-y-5">
-              <div className="divide-y divide-surface-200 dark:divide-surface-800">
+              <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                 <div className="flex items-center justify-between gap-4 py-2.5 first:pt-0">
                   <div className="flex min-w-0 items-center gap-2">
                     <Mail className="h-3.5 w-3.5 shrink-0 text-primary-600" />
 
                     {result.recipient_email ? (
-                      <span className="truncate font-mono text-xs text-surface-900 dark:text-surface-50">
+                      <span className="truncate font-sans text-xs text-surface-900 dark:text-ink-primary">
                         {result.recipient_email}
                       </span>
                     ) : (
@@ -396,7 +378,7 @@ function EmailDetailView({ id }: { id: string }) {
                   <div className="flex min-w-0 items-center gap-2">
                     <FileText className="h-3.5 w-3.5 shrink-0 text-primary-600" />
 
-                    <span className="truncate text-xs font-medium text-surface-900 dark:text-surface-50">
+                    <span className="truncate text-xs font-medium text-surface-900 dark:text-ink-primary">
                       {result.subject}
                     </span>
                   </div>
@@ -454,7 +436,7 @@ function EmailDetailView({ id }: { id: string }) {
               ) : (
                 <>
                   <div className="border-l-2 border-primary-500 py-1 pl-4">
-                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-surface-800 dark:text-surface-200">
+                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-surface-800 dark:text-ink-primary">
                       {body}
                     </p>
                   </div>
@@ -508,13 +490,13 @@ function EmailDetailView({ id }: { id: string }) {
           {activeTab === "info" && (
             <div className="space-y-4">
               {infoRows.length > 0 ? (
-                <div className="divide-y divide-surface-200 dark:divide-surface-800">
+                <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                   {infoRows.map((row) => (
                     <div
                       key={row.label}
                       className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0 sm:flex-row"
                     >
-                      <span className="w-full text-xs font-medium text-surface-600 dark:text-surface-400 sm:w-48 sm:shrink-0">
+                      <span className="w-full text-xs font-medium text-surface-600 dark:text-ink-secondary sm:w-48 sm:shrink-0">
                         {row.label}
                       </span>
 
@@ -528,7 +510,7 @@ function EmailDetailView({ id }: { id: string }) {
                             ))}
                           </div>
                         ) : (
-                          <span className="text-xs text-surface-900 dark:text-surface-100">
+                          <span className="text-xs text-surface-900 dark:text-ink-primary">
                             {row.value}
                           </span>
                         )}
@@ -542,7 +524,7 @@ function EmailDetailView({ id }: { id: string }) {
                     <Briefcase className="h-4 w-4 text-surface-400" />
                   </div>
 
-                  <p className="text-xs font-medium text-surface-700 dark:text-surface-300">
+                  <p className="text-xs font-medium text-surface-700 dark:text-ink-secondary">
                     {t("emailGeneration.detail.tabs.jobInfo")}
                   </p>
 
@@ -561,7 +543,7 @@ function EmailDetailView({ id }: { id: string }) {
           title={t("emailGeneration.detail.deleteModal.title")}
           description={t("emailGeneration.detail.deleteModal.description")}
         >
-          <p className="text-xs text-surface-600 dark:text-surface-400 mb-6">
+          <p className="text-xs text-surface-600 dark:text-ink-secondary mb-6">
             {t("emailGeneration.detail.deleteModal.confirm")}
           </p>
           <div className="flex justify-end gap-2">

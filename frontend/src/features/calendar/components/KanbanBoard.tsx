@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Heart, Clock } from "lucide-react";
+import { Heart, Clock } from "@/components/ui/icons";
 import { cn } from "@/utils/cn";
 import { Badge } from "@/components/ui/Badge";
 import { useTranslation } from "@/i18n";
@@ -9,7 +9,7 @@ import type { CalendarItem, EditorialStatus } from "@/types";
 const COLUMNS: EditorialStatus[] = ["draft", "approved", "scheduled", "published"];
 
 const COLUMN_ACCENT: Record<EditorialStatus, string> = {
-  draft: "border-surface-300 dark:border-surface-600",
+  draft: "border-surface-300 dark:border-border-hover",
   approved: "border-blue-400 dark:border-blue-500",
   scheduled: "border-amber-400 dark:border-amber-500",
   published: "border-emerald-400 dark:border-emerald-500",
@@ -59,15 +59,15 @@ export function KanbanBoard({ items, onMove }: KanbanBoardProps) {
               }
             }}
             className={cn(
-              "flex min-h-40 flex-col rounded-lg border border-surface-200 bg-white p-2 transition-colors dark:border-surface-800 dark:bg-surface-900",
-              isOver && "border-primary-400 bg-primary-50/50 dark:border-primary-500 dark:bg-primary-950/20"
+              "flex min-h-40 flex-col rounded-lg border border-surface-200 bg-white p-2 transition-colors dark:border-border-subtle dark:bg-surface-900",
+              isOver && "border-primary-500 bg-primary-100 dark:border-primary-500 dark:bg-primary-900"
             )}
             aria-label={t(`cal.status.${column}`)}
           >
             <header className="flex items-center justify-between px-1 pb-2">
               <div className="flex items-center gap-2">
                 <span className={cn("h-2 w-2 rounded-full border-2", COLUMN_ACCENT[column])} />
-                <h2 className="text-xs font-semibold text-surface-800 dark:text-surface-200">
+                <h2 className="text-xs font-semibold text-surface-800 dark:text-ink-primary">
                   {t(`cal.status.${column}`)}
                 </h2>
               </div>
@@ -91,7 +91,7 @@ export function KanbanBoard({ items, onMove }: KanbanBoardProps) {
                   }}
                   onClick={() => navigate(`/history/posts/${item.id}`)}
                   className={cn(
-                    "cursor-grab rounded-md border border-surface-200 bg-surface-50 p-2.5 transition-all hover:border-primary-300 dark:border-surface-700 dark:bg-surface-800/60 dark:hover:border-primary-600",
+                    "cursor-grab rounded-md border border-surface-200 bg-surface-50 p-2.5 transition-[border-color,background-color] hover:border-primary-300 dark:border-border-subtle dark:bg-elevated dark:hover:border-primary-600",
                     draggedId === item.id && "opacity-40"
                   )}
                 >
@@ -102,7 +102,7 @@ export function KanbanBoard({ items, onMove }: KanbanBoardProps) {
                     {item.is_favorite && <Heart className="h-3 w-3 shrink-0 fill-current text-red-500" />}
                   </div>
 
-                  <h3 className="line-clamp-2 text-xs font-medium leading-snug text-surface-900 dark:text-surface-100">
+                  <h3 className="line-clamp-2 text-xs font-medium leading-snug text-surface-900 dark:text-ink-primary">
                     {item.topic}
                   </h3>
 
@@ -124,7 +124,7 @@ export function KanbanBoard({ items, onMove }: KanbanBoardProps) {
               ))}
 
               {columnItems.length === 0 && (
-                <p className="rounded-md border border-dashed border-surface-200 px-2 py-3 text-center text-[10px] text-surface-400 dark:border-surface-700">
+                <p className="rounded-md border border-dashed border-surface-200 px-2 py-3 text-center text-[10px] text-surface-400 dark:border-border-subtle">
                   {isOver ? t("cal.dropHere") : t(`cal.status.${column}`)}
                 </p>
               )}

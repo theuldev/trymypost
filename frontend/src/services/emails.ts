@@ -1,17 +1,13 @@
 import { api } from './api'
 import type {
-  UserProfile,
   GenerateEmailRequest,
   GenerateEmailResponse,
   TaskStatusResponse,
   EmailGenerationResult,
-  EmailGenerationHistoryItem,
   EmailGenerationHistoryResponse,
 } from '../types'
 
 export const emailApi = {
-  getProfile: () => api.get<UserProfile>('/profile'),
-  updateProfile: (data: Partial<UserProfile>) => api.put<UserProfile>('/profile', data),
   generate: (data: GenerateEmailRequest) => api.post<GenerateEmailResponse>('/emails/generate', data),
   getStatus: (taskId: string) => api.get<TaskStatusResponse>(`/emails/generate/${taskId}`),
   cancel: (taskId: string) => api.post(`/emails/generate/${taskId}/cancel`),

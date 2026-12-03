@@ -1,0 +1,114 @@
+# TryMyPost web migration — implementation plan
+
+Companion to [`WEB-MIGRATION.md`](WEB-MIGRATION.md) (decisions and context).
+Each task is small enough to land as one commit on `migration/web`, has an
+acceptance check, and lists what it depends on. Status values:
+`done`, `next`, `todo`, `blocked` (needs a decision or an environment).
+
+## Constraints (set by the owner)
+
+- **No Docker.** Everything runs natively: `scripts/dev.ps1` starts the API and
+  the web app; `scripts/dev.ps1 -Test` runs all suites.
+- **No GitHub Actions / CI pipeline** for now. The project is in testing; checks
+  are run locally.
+- **Cheapest database:** SQLite (one file, WAL mode, no server) + on-disk Chroma is
+  the only supported storage. Postgres/pgvector were dropped (dependency, code and
+  tasks); `DATABASE_URL` rejects anything but `sqlite+aiosqlite://`.
+
+## Working rules
+
+- One task per commit; the suite for the area touched must be green before commit.
+- Backend checks: `cd backend && uv run pytest -q`. Frontend checks:
+  `cd frontend && pnpm exec tsc --noEmit && pnpm exec eslint . && pnpm exec vitest run`.
+- Anything not exercised in this environment (a real browser, real Google consent) is
+  recorded as **not verified**, never as done.
+- Do not change the desktop repo.
+
+## Done
+
+| ID | Task |
+| --- | --- |
+| P1 | Frontend ported to `frontend/`, Tauri removed |
+| P2a | `ai-engine` imported as `backend/`, Docker/compose updated |
+| P2e | Desktop-only backend code removed (319 tests green on SQLite) |
+| P0 | Docker artifacts and `trymypost.ps1` removed; native `scripts/dev.ps1` and a local `.env.example` added |
+
+## P2e — Remove desktop-only backend code (status: done)
+
+Goal: the backend has one runtime mode (web). No sidecar protocol, no OS
+keyring, no PyInstaller, no local backup/migration tooling.
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P2e-1 | Delete `transport/http/desktop_security.py` and the `desktop_mode` branches in `app.py` (TrustedHost, session middleware, docs disabled); keep the existing CORS branch | `app.py` has no reference to `desktop`; tests for it removed |
+| P2e-2 | Simplify `__main__.py` to a plain `uvicorn` launcher (`--host`, `--port`); drop sidecar bootstrap, `--self-check`, Windows loop policy and log-privacy filter | `python -m trymypost_ai --help` works; no `TRYMYPOST_DESKTOP` anywhere |
+| P2e-3 | Delete `infrastructure/persistence/{backup_restore,credential_migration,data_migration}.py`, `scripts/migrate_legacy_data.py` and the desktop-migration block in `db/session.py::init_db` | `session.py` no longer imports `persistence`; `init_db` still passes `test_db_migrations` |
+| P2e-4 | Delete PyInstaller packaging references (`pyproject` groups, `test_packaging.py`), desktop-only tests (`test_desktop_*`, `test_backup_restore`, `test_data_migration`, `test_legacy_migration`, `test_runtime` where it only covers the sidecar) | `pytest -q` green with the remaining tests |
+| P2e-5 | Config cleanup: remove the `TRYMYPOST_DESKTOP` env-scrubbing block, keep `TRYMYPOST_DATA_DIR` for media/vector/resume storage, make `cors_origins` env-driven | `test_config.py` updated and green |
+
+Not removed here (needed by later tasks): the credential-store *protocol*
+(P2d replaces its implementation), `local_task_queue`, Chroma (P2c).
+
+## P2b / P2c — Postgres and pgvector (status: **dropped**)
+
+Replaced by the cheaper option: a single SQLite file in WAL mode with a 5 s busy
+timeout (`infrastructure/db/session.py::configure_sqlite`), applied by Alembic on
+startup. All Postgres code paths, `asyncpg`, LISTEN/NOTIFY and the
+SQLite→Postgres script were removed. If a multi-instance deployment is ever
+needed, this is the place to revisit (vector store protocol + a server database).
+
+## P2d — Server-side secrets (provider API keys, Gmail OAuth) (status: done)
+
+| ID | Task | Result |
+| --- | --- | --- |
+| P2d-1 | Encrypted credential store implementing the existing `CredentialStore` protocol | **done** — `EncryptedFileCredentialStore`: Fernet (`SECRETS_ENCRYPTION_KEY`, comma-separated newest-first for rotation), one `<uuid>.enc` file per reference under `SECRETS_DIR` (default `<data>/secrets`). Chosen over a DB table because the protocol is synchronous; references are only readable through the owning account's rows. A dev key is generated under the data dir when none is set (logged as a warning). |
+| P2d-2 | Select the store from config; delete `WindowsCredentialStore` and `keyring` | **done** — `keyring`/`pywin32-ctypes` removed from `uv.lock` |
+| P2d-3 | Gmail OAuth for the web | **done** — per-account transactions, public `GET /integrations/gmail/oauth/callback` (state-checked, single use, runs as the account that started it), `PUBLIC_BASE_URL` builds the redirect URI which the settings screen shows; users bring their own Google *Web application* OAuth client. **Not verified:** a real Google consent round-trip (tests mock Google's endpoints). |
+
+Cross-account test: account B cannot select or delete account A's stored key.
+
+## P3 — Authentication and multi-tenancy (status: done)
+
+Implemented with own e-mail/password + JWT (argon2 hashes, HS256 tokens). If a
+managed provider is chosen later, only `auth_service`/`tokens` change; the
+tenancy layer is independent of how users sign in.
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P3-1 | `users` table, password hashing (argon2/bcrypt), `/auth/register`, `/auth/login`, `/auth/me`, refresh/expiry policy | endpoint tests — **done** (7-day access token; no refresh token yet) |
+| P3-2 | `get_current_user` dependency; `user_id` FK on every user-owned table (posts, edits, usage, topics, emails, job analyses/applications, candidate profile, rag documents, business, credentials, app settings, audit logs) with an Alembic revision (`0008`) | **done** — enforced centrally by `infrastructure/db/tenancy.py` (ORM filter + stamping) instead of per-query edits; legacy rows stay ownerless/invisible (no backfill) |
+| P3-3 | Scope every repository/query by `user_id`; scope the vector store by `user_id` | **done** — every router except health/register/login requires a token; Chroma chunks carry `user_id`; `"primary"` singleton keys are per user. Isolation tests: `test_tenancy.py`, `test_rag_tenancy.py`. Known gaps: `/media` static files are public (unguessable names); Gmail OAuth completion runs outside a user context (P2d-3) |
+| P3-4 | Task queue scoped per user; SSE events authorised per task owner | **done** — runner executes each task as its owner; task lookups are ORM-scoped |
+| P3-5 | Rate limits and per-user quotas on generation endpoints | **done** — login/register limited (in-process); at most `MAX_ACTIVE_TASKS_PER_USER` (default 3) unfinished generation tasks per account, otherwise `429 too_many_active_tasks` (mapped to a readable message in the UI). Business-video tasks are not counted. |
+| P3-6 | Frontend: login/register pages, token storage, 401 handling, route guard | **done** — `features/auth` (AuthGate, LoginPage, authStore), sign-out in the header, query cache cleared on sign-out/account change; 221 frontend tests, tsc and eslint green |
+
+## P4 — Extension over HTTPS (status: done; not exercised in a real browser)
+
+| ID | Task | Result |
+| --- | --- | --- |
+| P4-1 | Replace `chrome.runtime.connectNative` in `background.js` with an API client (`fetch` + bearer token); keep the message contract with `popup.js`/`content.js` | **done** — profile, resume chunks and suggestions go through `apiRequest`; polling and desktop-pushed commands removed |
+| P4-2 | Extension login: popup sign-in against `/auth/login`; token in `chrome.storage.local` | **done** — sign-in card (server, e-mail, password), sign-out, 401 handling; API URL must be https (http only for localhost) |
+| P4-3 | Manifest: drop `nativeMessaging`, set host permissions, rename | **done** — `nativeMessaging` removed; existing `http(s)://*/*` host permissions cover the API; dev `key` kept for stable local ID |
+| P4-4 | Backend: tighten CORS | **done** — removed the `chrome-extension://.*` regex (service-worker fetches with host permissions are not subject to CORS) |
+| P4-5 | Docs | **done** — `extension/README.md` |
+
+Verification: 68 extension tests (background transport, popup sign-in, panel,
+autofill) run in jsdom against mocked `chrome`/`fetch`. **Not verified:** loading
+the unpacked extension in Chrome/Brave and filling a real application form.
+Known leftovers: the `desktop-connection` element id in `popup.html` keeps its
+old name; the desktop-UI-triggered scan/fill commands (`poll`) have no web
+equivalent — filling starts from the panel only.
+
+## P5 — Cleanup and local delivery
+
+| ID | Task | Acceptance |
+| --- | --- | --- |
+| P5-1 | Remove the dead `hash` plumbing in `frontend/src/features/workspace` | **done** — also dropped the Ctrl+T/W/Tab tab shortcuts, which only existed for the desktop shell and are reserved by browsers |
+| P5-2 | ~~GitHub Actions~~ — **cancelled** (no pipelines at this stage); `scripts/dev.ps1 -Test` is the single local check | script runs all suites |
+| P5-3 | Production build notes without Docker (`pnpm build`, `python -m trymypost_ai`) | **done** — in `README.md`; `pnpm build` verified |
+| P5-4 | Rewrite root `README.md` for the web product | **done** |
+
+## Order of execution
+
+`P2d-1 → P3 → P2d-2/3 → P4 → P5` (all done). P3 starts before the rest of P2d because per-user secrets depend on
+the `user_id` model.

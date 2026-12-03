@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, KanbanSquare } from "lucide-react";
+import { CalendarDays, KanbanSquare } from "@/components/ui/icons";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Button, SegmentedControl } from "@/components/ui";
 import { Modal } from "@/components/ui/Modal";
 import { postsApi } from "@/services/posts";
@@ -64,31 +65,23 @@ export function CalendarPage() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="mx-auto max-w-2xl text-center mb-8">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-900/20">
-            <CalendarDays className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-          </div>
-
-          <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-            {t("cal.title")}
-          </h1>
-
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-            {t("cal.subtitle")}
-          </p>
-
-          <SegmentedControl
-            className="mx-auto mt-4"
-            options={[
-              { value: "kanban", icon: KanbanSquare, label: t("cal.view.kanban") },
-              { value: "calendar", icon: CalendarDays, label: t("cal.view.calendar") },
-            ]}
-            value={view}
-            onChange={(v) => setView(v as ViewMode)}
-          />
-        </header>
+        <PageHeader
+          title={t("cal.title")}
+          description={t("cal.subtitle")}
+          leading={<CalendarDays className="h-5 w-5" aria-hidden="true" />}
+          actions={(
+            <SegmentedControl
+              options={[
+                { value: "kanban", icon: KanbanSquare, label: t("cal.view.kanban") },
+                { value: "calendar", icon: CalendarDays, label: t("cal.view.calendar") },
+              ]}
+              value={view}
+              onChange={(v) => setView(v as ViewMode)}
+            />
+          )}
+        />
 
         {isLoading ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -97,7 +90,7 @@ export function CalendarPage() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <p className="py-12 text-center text-xs text-surface-500 dark:text-surface-400">
+          <p className="py-12 text-center text-xs text-surface-500 dark:text-ink-secondary">
             {t("cal.empty")}
           </p>
         ) : view === "kanban" ? (
@@ -117,7 +110,7 @@ export function CalendarPage() {
             <div>
               <label
                 htmlFor="schedule-datetime"
-                className="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
+                className="mb-1 block text-xs font-medium text-surface-700 dark:text-ink-secondary"
               >
                 {t("cal.scheduleModal.dateLabel")}
               </label>
@@ -126,7 +119,7 @@ export function CalendarPage() {
                 type="datetime-local"
                 value={scheduleDate}
                 onChange={(e) => setScheduleDate(e.target.value)}
-                className="w-full rounded-md border border-surface-200 bg-white px-3 py-1.5 text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-500/30 dark:border-surface-700 dark:bg-surface-900 dark:text-surface-200"
+                className="w-full rounded-md border border-surface-200 bg-white px-3 py-1.5 text-xs text-surface-800 focus:outline-none focus:ring-2 focus:ring-primary-500/30 dark:border-border-subtle dark:bg-surface-900 dark:text-ink-primary"
               />
             </div>
             <div className="flex justify-end gap-2">

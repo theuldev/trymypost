@@ -12,9 +12,10 @@ import {
   X,
   DollarSign,
   History as HistoryIcon,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { cn } from "@/utils/cn";
 import { Button, IconButton } from "@/components/ui";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Input, Select, DatePicker } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -50,7 +51,7 @@ export function HistoryPage() {
     queryFn: postsApi.usageSummary,
   });
 
-  const { data: historyData, isLoading } = useQuery({
+  const { data: historyData, isLoading, isError, refetch } = useQuery({
     queryKey: ["history", page, pageSize, search, statusFilter, favoriteFilter, hasCodeFilter, sortBy, sortOrder, startDate, endDate],
     queryFn: () =>
       postsApi.list({
@@ -133,34 +134,29 @@ export function HistoryPage() {
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="mx-auto max-w-2xl text-center mb-8">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-purple-50 dark:bg-purple-900/20">
-            <HistoryIcon className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-          </div>
-
-          <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-            {t("hist.title")}
-          </h1>
-
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-            {t("hist.subtitle")}
-          </p>
+        <div className="mx-auto max-w-2xl mb-8">
+          <PageHeader
+            title={t("hist.title")}
+            description={t("hist.subtitle")}
+            leading={<HistoryIcon className="h-5 w-5" aria-hidden="true" />}
+            className="mb-0"
+          />
 
           {usageSummary && usageSummary.posts_with_usage > 0 && (
-            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-400">
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1 text-[11px] text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900 dark:text-emerald-100">
               <DollarSign className="h-3 w-3" />
               <span>
                 {t("hist.summary.label")}:
                 <strong className="ml-1">${usageSummary.total_cost_usd.toFixed(4)}</strong>
               </span>
-              <span className="text-emerald-600/70 dark:text-emerald-500/70">
+              <span className="text-emerald-800 dark:text-emerald-100">
                 {t("hist.summary.perPost", { cost: `$${usageSummary.avg_cost_per_post.toFixed(4)}` })}
               </span>
             </div>
           )}
-        </header>
+        </div>
 
         <section className="space-y-3 mb-6">
           <div className="flex flex-col gap-2">
@@ -172,7 +168,7 @@ export function HistoryPage() {
                   placeholder={t("hist.searchPlaceholder")}
                   value={search}
                   onChange={(e) => handleSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-1.5 text-xs bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500/30 text-surface-800 dark:text-surface-200 placeholder:text-surface-400"
+                  className="w-full pl-9 pr-4 py-1.5 text-xs bg-white dark:bg-surface-900 border border-surface-200 dark:border-border-subtle rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500/30 text-surface-800 dark:text-ink-primary placeholder:text-surface-400"
                 />
               </div>
 
@@ -243,9 +239,9 @@ export function HistoryPage() {
           </div>
         </section>
 
-        <div className="mt-6 border-t border-surface-200 pt-4 dark:border-surface-800">
+        <div className="mt-6 border-t border-surface-200 pt-4 dark:border-border-subtle">
           {isLoading ? (
-            <div className="divide-y divide-surface-200 dark:divide-surface-800">
+            <div className="divide-y divide-surface-200 dark:divide-border-subtle">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="py-4 animate-pulse space-y-2">
                   <div className="h-4 bg-surface-200 dark:bg-surface-800 rounded w-3/4" />
@@ -253,12 +249,30 @@ export function HistoryPage() {
                 </div>
               ))}
             </div>
+          ) : isError ? (
+            <div role="alert" className="py-12 text-center">
+              <p className="text-sm font-medium text-surface-800 dark:text-ink-primary">
+                {t("layout.dataLoadError.title")}
+              </p>
+              <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
+                {t("layout.dataLoadError.description")}
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void refetch()}
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                className="mt-3"
+              >
+                {t("backend.retry")}
+              </Button>
+            </div>
           ) : historyData?.items.length === 0 ? (
             <div className="py-12 text-center">
               <div className="mx-auto mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-surface-100 dark:bg-surface-800">
                 <HistoryIcon className="h-4 w-4 text-surface-400" />
               </div>
-              <p className="text-xs font-medium text-surface-700 dark:text-surface-300">
+              <p className="text-xs font-medium text-surface-700 dark:text-ink-secondary">
                 {t("hist.empty.title")}
               </p>
               <p className="mt-1 text-[11px] text-surface-400">
@@ -298,7 +312,7 @@ export function HistoryPage() {
                 />
               </div>
 
-              <div className="divide-y divide-surface-200 dark:divide-surface-800">
+              <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                 {historyData!.items.map((post) => (
                   <article
                     key={post.id}
@@ -326,7 +340,7 @@ export function HistoryPage() {
                             {post.format}
                           </span>
 
-                          <span className="text-surface-300 dark:text-surface-700">•</span>
+                          <span className="text-surface-300 dark:text-ink-secondary">•</span>
 
                           <span className="text-[11px] text-surface-400">
                             {new Date(post.created_at).toLocaleDateString(language)}
@@ -351,7 +365,7 @@ export function HistoryPage() {
                           )}
                         </div>
 
-                        <h3 className="text-xs font-semibold leading-snug text-surface-900 dark:text-surface-50 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                        <h3 className="text-xs font-semibold leading-snug text-surface-900 dark:text-ink-primary group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
                           {post.topic}
                         </h3>
 
@@ -418,7 +432,7 @@ export function HistoryPage() {
                 ))}
               </div>
 
-              <div className="mt-6 flex justify-center border-t border-surface-200 pt-4 dark:border-surface-800">
+              <div className="mt-6 flex justify-center border-t border-surface-200 pt-4 dark:border-border-subtle">
                 <Pagination
                   currentPage={page}
                   totalPages={Math.ceil(historyData!.total / pageSize)}
@@ -434,7 +448,7 @@ export function HistoryPage() {
             title={t("hist.deleteModal.title")}
             description={t("hist.deleteModal.description")}
           >
-            <p className="text-xs text-surface-600 dark:text-surface-400 mb-6">
+            <p className="text-xs text-surface-600 dark:text-ink-secondary mb-6">
               {t("hist.deleteModal.confirm")}
             </p>
             <div className="flex justify-end gap-2">
@@ -496,7 +510,7 @@ export function HistoryPage() {
                     {t("hist.tagsModal.add")}
                   </Button>
                 </div>
-                <div className="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-surface-700">
+                <div className="flex justify-end gap-2 pt-3 border-t border-surface-200 dark:border-border-subtle">
                   <Button variant="secondary" onClick={() => setEditingTags(null)}>
                     {t("hist.tagsModal.cancel")}
                   </Button>

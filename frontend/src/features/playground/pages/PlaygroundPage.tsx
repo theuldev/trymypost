@@ -1,15 +1,21 @@
 import {
-  LayoutDashboard,
-  Lightbulb,
   ListChecks,
   PenLine,
-} from "lucide-react";
+  Sliders,
+  Sparkles,
+  Lightbulb,
+  Mail,
+  Target,
+} from "@/components/ui/icons";
 import {
   useCallback,
   useEffect,
   useState,
+  useId,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useQuery } from '@tanstack/react-query';
+import { useLocation } from "react-router-dom";
+import { useGenerationNavigate as useNavigate } from "@/hooks/useGenerationNavigate";
 
 import { PlaygroundForm } from "@/features/playground/components/PlaygroundForm";
 import {
@@ -21,11 +27,16 @@ import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui";
 
 import { useTranslation } from "@/i18n";
+import { useWorkspaceBusy } from '@/store/scope';
 
 import { FORMATS } from "@/constants/playground";
 
-import { postsApi } from "@/services/posts";
-import { API_BASE_URL } from "@/services/api";
+import { postsApi, settingsApi } from "@/services/posts";
+import { getProviderReadiness } from '@/features/settings/providerReadiness';
+import { getApiErrorDetail } from "@/services/api";
+import { getServiceErrorMessage } from "@/platform/serviceErrors";
+import { connectTaskEvents } from "@/services/taskEvents";
+import { notify, requestNotificationPermission } from "@/platform/native";
 import { playSuccessSound, primeAudio } from "@/utils/notificationSound";
 import {
   useGenerationStore,
@@ -47,11 +58,15 @@ interface NavigationState {
 }
 
 export function PlaygroundPage() {
+  const composerId = useId()
+  const optionsId = useId()
   const location = useLocation();
   const navigate = useNavigate();
 
   const { t } = useTranslation();
   const { addToast } = useUIStore();
+  const aiSettingsQuery = useQuery({ queryKey: ['settings'], queryFn: settingsApi.get });
+  const aiMissing = getProviderReadiness(aiSettingsQuery.data);
 
   const {
     setGeneration,
@@ -83,7 +98,7 @@ export function PlaygroundPage() {
       navigationState.initialFormat as (typeof FORMATS)[number],
     )
       ? (navigationState.initialFormat as GeneratePostRequest["format"])
-      : (savedFormData?.format ?? FORMATS[0]);
+      : (savedFormData?.format ?? FORMATS[0]!);
 
   const [mode, setMode] = useState<InputMode>(
     navigationState?.initialDescription
@@ -133,6 +148,9 @@ export function PlaygroundPage() {
 
   const [isSubmitting, setIsSubmitting] =
     useState(false);
+  useWorkspaceBusy(isSubmitting);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const isFormValid =
     mode === "description"
@@ -170,20 +188,31 @@ export function PlaygroundPage() {
     }
 
     const taskId = currentTaskId;
-    const events = new EventSource(
-      `${API_BASE_URL}/posts/generate/${taskId}/events`,
-    );
+    const controller = new AbortController();
 
     const handleTerminalState = async (status: string, error?: string) => {
-      events.close();
+      controller.abort();
       setIsSubmitting(false);
-      clearGeneration();
+      setIsCancelling(false);
+      if (status !== 'completed') clearGeneration();
 
       if (status === "completed") {
+        let imageGenerationFailed = false;
         try {
           const finalStatus = await postsApi.getStatus(taskId);
           setResult(finalStatus.result ?? null);
+          const imageError = finalStatus.result?.image_generation_error;
+          if (typeof imageError === "string" && imageError) {
+            imageGenerationFailed = true;
+            addToast({
+              type: "warning",
+              message: t("pg.toastGeneratedImageFailed", {
+                error: getServiceErrorMessage(imageError, (key) => t(key)),
+              }),
+            });
+          }
         } catch {
+          clearGeneration();
           addToast({
             type: "error",
             message: t("pg.toastGenerationError"),
@@ -193,41 +222,32 @@ export function PlaygroundPage() {
 
         playSuccessSound();
 
-        addToast({
-          type: "success",
-          message: t("pg.toastGenerated"),
-        });
+        if (!imageGenerationFailed) {
+          addToast({
+            type: "success",
+            message: t("pg.toastGenerated"),
+          });
+        }
 
         // Notificação nativa quando a aba está em background.
         try {
-          if (
-            document.hidden &&
-            "Notification" in window &&
-            Notification.permission === "granted"
-          ) {
-            new Notification("TryMyPost", { body: t("pg.toastGenerated") });
+          if (document.hidden) {
+            void notify("TryMyPost", t("pg.toastGenerated")).catch(() => undefined);
           }
         } catch {
           // Notificações indisponíveis — o toast já cobre o aviso.
         }
 
+        clearGeneration();
         navigate("/playground/results");
         return;
       }
 
       if (status === "failed") {
-        const rawError = error ?? "";
-        const isRateLimit =
-          rawError.startsWith("RATE_LIMIT:") ||
-          rawError.includes("429") ||
-          /resource_exhausted|rate limit|quota exceeded/i.test(rawError);
-
         addToast({
           type: "error",
           duration: 8000,
-          message: isRateLimit
-            ? t("pg.toastRateLimited")
-            : rawError || t("pg.toastGenerationError"),
+          message: getServiceErrorMessage(error, (key) => t(key)),
         });
         return;
       }
@@ -240,33 +260,37 @@ export function PlaygroundPage() {
       }
     };
 
-    events.onmessage = (event) => {
-      let data: {
-        status?: string;
-        current_step?: string | null;
-        progress?: number;
-        error?: string | null;
-      };
-      try {
-        data = JSON.parse(event.data);
-      } catch {
-        return;
-      }
+    void connectTaskEvents<{
+      status?: string;
+      current_step?: string | null;
+      progress?: number;
+      error?: string | null;
+    }>(`/posts/generate/${taskId}/events`, {
+      signal: controller.signal,
+      isTerminal: (data) =>
+        data.status === "completed" || data.status === "failed" || data.status === "cancelled",
+      onEvent: (data) => {
+        if (data.status === "completed" || data.status === "failed" || data.status === "cancelled") {
+          void handleTerminalState(data.status, data.error ?? undefined);
+          return;
+        }
+        updateProgress(
+          data.current_step || t("pg.processing"),
+          data.progress ?? 0,
+        );
+      },
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      clearGeneration();
+      setIsSubmitting(false);
+      setIsCancelling(false);
+      addToast({
+        type: "error",
+        message: getServiceErrorMessage(undefined, (key) => t(key)),
+      });
+    });
 
-      if (data.status === "completed" || data.status === "failed" || data.status === "cancelled") {
-        void handleTerminalState(data.status, data.error ?? undefined);
-        return;
-      }
-
-      updateProgress(
-        data.current_step || t("pg.processing"),
-        data.progress ?? 0,
-      );
-    };
-
-    // Em caso de queda de conexão o EventSource reconecta sozinho e o
-    // backend reemite o estado atual ao conectar.
-    return () => events.close();
+    return () => controller.abort();
   }, [
     currentTaskId,
     addToast,
@@ -282,19 +306,13 @@ export function PlaygroundPage() {
   ) => {
     event.preventDefault();
 
-    if (!isFormValid || isSubmitting || isGenerating) {
+    if (!isFormValid || isSubmitting || isGenerating || aiSettingsQuery.isLoading || aiSettingsQuery.isError || aiMissing) {
       return;
     }
 
     // Prepara áudio/notificação dentro do gesto do usuário (autoplay policy).
     primeAudio();
-    try {
-      if ("Notification" in window && Notification.permission === "default") {
-        void Notification.requestPermission();
-      }
-    } catch {
-      // Notifications indisponíveis — segue apenas com toast + som.
-    }
+    void requestNotificationPermission().catch(() => undefined);
 
     setIsSubmitting(true);
 
@@ -339,60 +357,100 @@ export function PlaygroundPage() {
 
       addToast({
         type: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : t("pg.toastGenerateFailed"),
+        message: getServiceErrorMessage(
+          getApiErrorDetail(error),
+          (key) => t(key)),
       });
     }
   };
 
+  const handleCancel = async () => {
+    if (!currentTaskId || isCancelling) {
+      return
+    }
+    setIsCancelling(true)
+    try {
+      await postsApi.cancel(currentTaskId)
+      // O SSE entrega o estado "cancelled" e faz a limpeza (toast + store).
+    } catch (err: unknown) {
+      setIsCancelling(false)
+      const detail = getApiErrorDetail(err)
+      if (detail !== "Task already finished") {
+        addToast({ type: "error", message: detail || t("pg.toastGenerateFailed") })
+      }
+    }
+  }
+
   if (isGenerating) {
     return (
-      <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
+      <div className="composer-loading">
         <GenerationLoadingOverlay
           fullScreen
           currentStep={currentStep || t("pg.generatingPosts")}
           progress={progress}
           message={t("pg.loadingMessage")}
+          onCancel={handleCancel}
+          isCancelling={isCancelling}
+          cancelLabel={t("common.cancel")}
+          cancellingLabel={t("common.cancelling")}
         />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
-      <main className="flex min-w-0">
-        <form
-          onSubmit={handleSubmit}
-          className="mx-auto w-full max-w-3xl px-4 py-10"
-        >
-          <header className="mx-auto max-w-2xl text-center">
-            <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 dark:bg-red-900/20">
-              <LayoutDashboard className="h-4 w-4 text-red-600 dark:text-red-400" />
-            </div>
+    <div className="composer-page" data-options-open={optionsOpen}>
+        <form onSubmit={handleSubmit} className="post-composer-form">
+          <h1 className="sr-only">{t('pg.newPost')}</h1>
+          <div className="composer-context">
+            <span className="composer-context-title"><Sparkles className="h-4 w-4" aria-hidden="true" /> {t('pg.newPost')}</span>
+            <span className="composer-destination">LinkedIn</span>
+          </div>
 
-            <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-              {t("pg.newPost")}
-            </h1>
-
-            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-              {t("pg.subtitle")}
-            </p>
-
-            <SegmentedControl
-              className="mx-auto mt-4"
-              options={[
-                { value: "structured", icon: ListChecks, label: t("pg.tab.structured") },
-                { value: "description", icon: PenLine, label: t("pg.tab.description") },
-              ]}
-              value={mode}
-              onChange={(v) => setMode(v as InputMode)}
+          <div className="post-composer">
+            <label className="sr-only" htmlFor={composerId}>{t(mode === 'structured' ? 'pg.topicTitle' : 'pg.descTitle')}</label>
+            <textarea
+              id={composerId}
+              className="composer-input"
+              rows={4}
+              value={mode === 'structured' ? formData.topic : descData.description}
+              onChange={(event) => mode === 'structured'
+                ? updateFormField('topic', event.target.value)
+                : updateDescField('description', event.target.value)}
+              placeholder={t('pg.composerPlaceholder')}
+              disabled={isSubmitting || isGenerating}
             />
-          </header>
+            <div className="composer-toolbar">
+              <div className="composer-tools">
+                <button type="button" className="composer-customize" aria-label={t('pg.customize')} aria-expanded={optionsOpen} aria-controls={optionsId} onClick={() => setOptionsOpen((open) => !open)}>
+                  <Sliders className="h-4 w-4" aria-hidden="true" />
+                  <span>{t('pg.optionsTitle')}</span>
+                </button>
+              <SegmentedControl
+                options={[
+                  { value: "structured", icon: ListChecks, label: t("pg.tab.structured") },
+                  { value: "description", icon: PenLine, label: t("pg.tab.description") },
+                ]}
+                value={mode}
+                onChange={(v) => setMode(v as InputMode)}
+              />
+              </div>
+              <Button
+                type="submit"
+                className="composer-submit"
+                leftIcon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
+                loading={isGenerating || isSubmitting}
+                disabled={!isFormValid || isSubmitting || isGenerating || aiSettingsQuery.isLoading || aiSettingsQuery.isError || !!aiMissing}
+              >
+                {isGenerating || isSubmitting ? t('pg.generatingPosts') : t('pg.generateButton')}
+              </Button>
+            </div>
+          </div>
 
+          {optionsOpen && <section id={optionsId} className="composer-options" aria-label={t('pg.customize')}>
           {mode === "structured" ? (
             <PlaygroundForm
+              hideTopic
               formData={formData}
               updateFormField={updateFormField}
               isSubmitting={isSubmitting}
@@ -400,34 +458,27 @@ export function PlaygroundPage() {
             />
           ) : (
             <DescriptionForm
+              hideDescription
               formData={descData}
               updateFormField={updateDescField}
               isSubmitting={isSubmitting}
               isGenerating={isGenerating}
             />
           )}
+          </section>}
 
-          <div className="mt-10 flex flex-col items-stretch gap-4 border-t border-surface-200 pt-6 dark:border-surface-700 sm:flex-row sm:justify-end">
-            <Button
-              type="submit"
-              size="md"
-              loading={
-                isGenerating || isSubmitting
-              }
-              disabled={
-                !isFormValid ||
-                isSubmitting ||
-                isGenerating
-              }
-              className="w-full sm:w-auto sm:min-w-[200px]"
-            >
-              {isGenerating || isSubmitting
-                ? t("pg.generatingPosts")
-                : t("pg.generateButton")}
-            </Button>
+          {aiSettingsQuery.isLoading ? <p role="status" className="composer-notice">{t('settings.readiness.loading')}</p>
+            : aiSettingsQuery.isError ? <p role="alert" className="composer-notice text-red-700 dark:text-red-300">{t('settings.readiness.loadError')}</p>
+            : aiMissing && <div role="alert" className="composer-notice">
+                <p>{t(`settings.readiness.${aiMissing}`)}</p>
+                <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/settings/providers')}>{t('settings.sections.providers')}</Button>
+              </div>}
+          <div className="composer-shortcuts">
+            <button type="button" onClick={() => navigate('/topics')}><Lightbulb aria-hidden="true" />{t('sidebar.topics')}</button>
+            <button type="button" onClick={() => navigate('/emails')}><Mail aria-hidden="true" />{t('sidebar.emailGeneration')}</button>
+            <button type="button" onClick={() => navigate('/job-analysis')}><Target aria-hidden="true" />{t('sidebar.jobAnalysis')}</button>
           </div>
         </form>
-      </main>
     </div>
   );
 }

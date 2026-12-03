@@ -8,7 +8,7 @@ import {
   Tag,
   TrendingUp,
   Zap,
-} from "lucide-react";
+} from "@/components/ui/icons";
 
 import type { FormatEnum } from "@/types";
 

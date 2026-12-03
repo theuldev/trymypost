@@ -9,6 +9,8 @@ export type { InputProps, TextareaProps, FileInputProps, LabelProps } from './In
 export { Select } from './Select'
 export type { SelectProps, SelectOption } from './Select'
 
+export { Tooltip } from './Tooltip'
+
 export { Switch } from './Switch'
 export type { SwitchProps } from './Switch'
 
@@ -36,3 +38,8 @@ export type { SegmentedControlProps, SegmentedOption } from './SegmentedControl'
 export { Pagination } from '../Pagination'
 export { Breadcrumb } from './Breadcrumb'
 export type { BreadcrumbProps, BreadcrumbItem } from './Breadcrumb'
+
+export { PageHeader } from './PageHeader'
+export type { PageHeaderProps } from './PageHeader'
+export { PageContent } from './PageContent'
+export type { PageContentProps, PageContentWidth } from './PageContent'

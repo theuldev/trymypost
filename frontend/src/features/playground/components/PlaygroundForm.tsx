@@ -22,6 +22,7 @@ interface PlaygroundFormProps {
   updateFormField: UpdateFormField
   isSubmitting: boolean
   isGenerating: boolean
+  hideTopic?: boolean
 }
 
 export function PlaygroundForm({
@@ -29,17 +30,18 @@ export function PlaygroundForm({
   updateFormField,
   isSubmitting,
   isGenerating,
+  hideTopic = false,
 }: PlaygroundFormProps) {
   const { t } = useTranslation()
 
   return (
     <div className="mt-8 space-y-6">
-      <section className="space-y-4">
+      {!hideTopic && <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.topicTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.topicSubtitle')}
           </p>
         </div>
@@ -50,14 +52,14 @@ export function PlaygroundForm({
           placeholder={t('pg.topicPlaceholder')}
           disabled={isSubmitting || isGenerating}
         />
-      </section>
+      </section>}
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.configTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.configSubtitle')}
           </p>
         </div>
@@ -107,10 +109,10 @@ export function PlaygroundForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.contentTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.contentSubtitle')}
           </p>
         </div>
@@ -162,16 +164,16 @@ export function PlaygroundForm({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {t('pg.optionsTitle')}
           </h2>
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+          <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
             {t('pg.optionsSubtitle')}
           </p>
         </div>
 
-        <div className="overflow-hidden rounded-lg border border-surface-200 dark:border-surface-800">
-          <div className="divide-y divide-surface-200 dark:divide-surface-800">
+        <div className="overflow-hidden rounded-lg border border-surface-200 dark:border-border-subtle">
+          <div className="divide-y divide-surface-200 dark:divide-border-subtle">
             <div className="px-4 py-3">
               <Switch
                 checked={formData.include_code}

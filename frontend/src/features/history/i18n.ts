@@ -25,6 +25,7 @@ export const historyDict: TranslationDict = {
     "hist.empty.createFirst": "Crie seu primeiro post na aba Playground.",
     "hist.empty.createButton": "Criar Post",
 
+
     "hist.showing": "Exibindo {count} de {total} registros",
     "hist.perPage": "{count} por pg",
     "hist.editedBadge": "Editada",
@@ -33,7 +34,7 @@ export const historyDict: TranslationDict = {
     "hist.actions.removeFavorite": "Remover dos favoritos",
     "hist.actions.editTags": "Editar tags",
     "hist.actions.delete": "Excluir",
-    "hist.actions.editInEditor": "Editar no Editor",
+    "hist.actions.editInEditor": "Editar post",
     "hist.actions.share": "Compartilhar",
     "hist.actions.downloadTxt": "Baixar TXT",
 
@@ -105,7 +106,7 @@ export const historyDict: TranslationDict = {
     "hist.reviewEmpty": "Nenhuma análise disponível.",
     "hist.visualEmpty": "Nenhuma sugestão visual disponível.",
     "hist.versionsEmpty.title": "Nenhuma versão salva ainda",
-    "hist.versionsEmpty.description": "Edições salvas no Editor aparecem aqui como versões deste post.",
+    "hist.versionsEmpty.description": "As edições salvas aparecem aqui como versões deste post.",
     "hist.version": "Versão {n}",
     "hist.versionActions.collapse": "Recolher",
     "hist.versionActions.viewFull": "Ver completo",
@@ -113,7 +114,7 @@ export const historyDict: TranslationDict = {
     "hist.versionActions.openInEditor": "Abrir no Editor",
 
     "hist.export.defaultStyle": "Estilo padrão",
-    "hist.export.button": "Exportar imagem",
+    "hist.export.button": "Exportar código como imagem",
     "hist.export.title": "Exportar código como imagem",
     "hist.export.description": "Escolha um estilo e baixe o PNG pronto para compartilhar",
     "hist.export.styleLabel": "Estilo",
@@ -163,12 +164,14 @@ export const historyDict: TranslationDict = {
     "hist.summary.perPost": "~{cost} por post",
 
     "hist.image.title": "Imagem gerada",
-    "hist.image.generate": "Gerar imagem real",
+    "hist.image.generate": "Gerar imagem do post",
     "hist.image.generateHint": "Configure um provedor de imagem (OpenAI/Google) nas Configurações e gere a imagem pronta para este post.",
     "hist.image.regenerate": "Gerar novamente",
     "hist.image.generating": "Gerando imagem...",
     "hist.image.success": "Imagem gerada com sucesso!",
     "hist.image.error": "Erro ao gerar imagem",
+    "hist.image.loading": "Carregando imagem gerada...",
+    "hist.image.loadError": "Não foi possível carregar a imagem gerada.",
     "hist.image.openFull": "Abrir imagem em nova aba",
   },
   "en-US": {
@@ -195,6 +198,7 @@ export const historyDict: TranslationDict = {
     "hist.empty.createFirst": "Create your first post in the Playground tab.",
     "hist.empty.createButton": "Create Post",
 
+
     "hist.showing": "Showing {count} of {total} records",
     "hist.perPage": "{count} per page",
     "hist.editedBadge": "Edited",
@@ -203,7 +207,7 @@ export const historyDict: TranslationDict = {
     "hist.actions.removeFavorite": "Remove from favorites",
     "hist.actions.editTags": "Edit tags",
     "hist.actions.delete": "Delete",
-    "hist.actions.editInEditor": "Edit in Editor",
+    "hist.actions.editInEditor": "Edit post",
     "hist.actions.share": "Share",
     "hist.actions.downloadTxt": "Download TXT",
 
@@ -275,7 +279,7 @@ export const historyDict: TranslationDict = {
     "hist.reviewEmpty": "No review available.",
     "hist.visualEmpty": "No visual suggestion available.",
     "hist.versionsEmpty.title": "No versions saved yet",
-    "hist.versionsEmpty.description": "Edits saved in the Editor appear here as versions of this post.",
+    "hist.versionsEmpty.description": "Saved edits appear here as versions of this post.",
     "hist.version": "Version {n}",
     "hist.versionActions.collapse": "Collapse",
     "hist.versionActions.viewFull": "View full",
@@ -283,7 +287,7 @@ export const historyDict: TranslationDict = {
     "hist.versionActions.openInEditor": "Open in Editor",
 
     "hist.export.defaultStyle": "Default style",
-    "hist.export.button": "Export image",
+    "hist.export.button": "Export code as image",
     "hist.export.title": "Export code as image",
     "hist.export.description": "Choose a style and download the PNG ready to share",
     "hist.export.styleLabel": "Style",
@@ -333,12 +337,14 @@ export const historyDict: TranslationDict = {
     "hist.summary.perPost": "~{cost} per post",
 
     "hist.image.title": "Generated image",
-    "hist.image.generate": "Generate real image",
+    "hist.image.generate": "Generate post image",
     "hist.image.generateHint": "Set up an image provider (OpenAI/Google) in Settings and generate the finished image for this post.",
     "hist.image.regenerate": "Regenerate",
     "hist.image.generating": "Generating image...",
     "hist.image.success": "Image generated successfully!",
     "hist.image.error": "Error generating image",
+    "hist.image.loading": "Loading generated image...",
+    "hist.image.loadError": "Could not load the generated image.",
     "hist.image.openFull": "Open image in a new tab",
   },
 };

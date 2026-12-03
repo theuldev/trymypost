@@ -1,0 +1,42 @@
+{
+  "rubric_version": "1.0.0",
+  "cases": [
+    {
+      "name": "english complete resume and partially matched job",
+      "resume": "Ana Example\nana@example.com\nSummary\nBackend engineer building services.\nExperience\nEngineer | Example Ltd | Jan/2020 - present\nBuilt Python APIs for internal teams.\nEducation\nComputer Science, Example University, 2016 - 2020\nSkills\nPython, SQL",
+      "score": 100,
+      "readable": true,
+      "criteria": {"recoverable_text": 25, "structure": 20, "experience": 20, "clarity": 15, "contextualized_skills": 10, "consistency": 10},
+      "evidence": "Built Python APIs",
+      "job": "Required: Python. Nice to have: Kubernetes.",
+      "job_score": 67
+    },
+    {
+      "name": "portuguese ongoing role and separate job score",
+      "resume": "Ana Exemplo\nana@example.com\nResumo\nEngenheira de sistemas backend.\nExperiência profissional\nEngenheira | Empresa Exemplo | jan/2020 – atual\nDesenvolvi APIs Python para a equipe.\nFormação acadêmica\nCiência da Computação, Universidade Exemplo, 2016 - 2020\nHabilidades\nPython, SQL",
+      "score": 100,
+      "readable": true,
+      "criteria": {"recoverable_text": 25, "structure": 20, "experience": 20, "clarity": 15, "contextualized_skills": 10, "consistency": 10},
+      "evidence": "Desenvolvi APIs Python",
+      "job": "Obrigatório: Python e SQL. Desejável: Rust.",
+      "job_score": 80
+    },
+    {
+      "name": "short career is not penalized for length or career gap",
+      "resume": "Jo Example\njo@example.com\nExperience\nEngineer at Example Ltd, 2023 - present\nBuilt websites for clients.",
+      "score": 80,
+      "readable": true,
+      "criteria": {"recoverable_text": 25, "structure": 10, "experience": 20, "clarity": 15, "contextualized_skills": 0, "consistency": 10},
+      "evidence": "Built websites",
+      "job": "Required: Kubernetes.",
+      "job_score": 0
+    },
+    {
+      "name": "unreadable extraction has no score",
+      "resume": "� � �",
+      "score": null,
+      "readable": false,
+      "criteria": {"recoverable_text": 0, "structure": 0, "experience": 0, "clarity": 0, "contextualized_skills": 0, "consistency": 0}
+    }
+  ]
+}

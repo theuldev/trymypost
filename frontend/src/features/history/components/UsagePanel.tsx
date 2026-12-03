@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { DollarSign } from "lucide-react";
+import { DollarSign } from "@/components/ui/icons";
 import { Badge } from "@/components/ui/Badge";
 import { postsApi } from "@/services/posts";
 import { useTranslation } from "@/i18n";
@@ -46,33 +46,33 @@ export function UsagePanel({ postId }: { postId: string }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-surface-200 p-3 dark:border-surface-800">
+        <div className="rounded-lg border border-surface-200 p-3 dark:border-border-subtle">
           <p className="text-[10px] uppercase text-surface-400">{t("hist.usage.totalCost")}</p>
           <p className="mt-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
             {formatCost(usage.total_cost_usd)}
           </p>
         </div>
-        <div className="rounded-lg border border-surface-200 p-3 dark:border-surface-800">
+        <div className="rounded-lg border border-surface-200 p-3 dark:border-border-subtle">
           <p className="text-[10px] uppercase text-surface-400">{t("hist.usage.totalTokens")}</p>
-          <p className="mt-1 text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <p className="mt-1 text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {usage.total_tokens.toLocaleString()}
           </p>
         </div>
-        <div className="rounded-lg border border-surface-200 p-3 dark:border-surface-800">
+        <div className="rounded-lg border border-surface-200 p-3 dark:border-border-subtle">
           <p className="text-[10px] uppercase text-surface-400">{t("hist.usage.inputTokens")}</p>
-          <p className="mt-1 text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <p className="mt-1 text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {usage.total_input_tokens.toLocaleString()}
           </p>
         </div>
-        <div className="rounded-lg border border-surface-200 p-3 dark:border-surface-800">
+        <div className="rounded-lg border border-surface-200 p-3 dark:border-border-subtle">
           <p className="text-[10px] uppercase text-surface-400">{t("hist.usage.outputTokens")}</p>
-          <p className="mt-1 text-sm font-semibold text-surface-900 dark:text-surface-50">
+          <p className="mt-1 text-sm font-semibold text-surface-900 dark:text-ink-primary">
             {usage.total_output_tokens.toLocaleString()}
           </p>
         </div>
       </div>
 
-      <div className="divide-y divide-surface-200 rounded-lg border border-surface-200 dark:divide-surface-800 dark:border-surface-800">
+      <div className="divide-y divide-surface-200 rounded-lg border border-surface-200 dark:divide-border-subtle dark:border-border-subtle">
         {usage.records.map((record) => (
           <div
             key={record.id}
@@ -80,8 +80,8 @@ export function UsagePanel({ postId }: { postId: string }) {
           >
             <div className="flex min-w-0 items-center gap-2">
               <DollarSign className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-              <span className="truncate text-xs font-medium text-surface-900 dark:text-surface-50">
-                {STEP_LABEL_KEYS[record.step] ? t(STEP_LABEL_KEYS[record.step]) : record.step}
+              <span className="truncate text-xs font-medium text-surface-900 dark:text-ink-primary">
+                {STEP_LABEL_KEYS[record.step] ? t(STEP_LABEL_KEYS[record.step]!) : record.step}
               </span>
               <Badge variant="neutral" size="sm" className="text-[10px]">
                 {record.model_name}

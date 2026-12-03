@@ -1,11 +1,11 @@
 import { useState, useCallback, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
-import { Search, Trash2 } from "lucide-react"
+import { Search, Trash2, Mail } from "@/components/ui/icons"
+import { PageHeader } from "@/components/ui/PageHeader"
 import { useTranslation } from "@/i18n"
 import { useUIStore } from "@/store"
 import { Button } from "@/components/ui/Button"
 import { Select } from "@/components/ui/Select"
-import { Badge } from "@/components/ui/Badge"
 import { Modal } from "@/components/ui/Modal"
 import { Pagination } from "@/components/Pagination"
 import { emailApi } from "@/services/emails"
@@ -79,23 +79,13 @@ export function EmailHistoryPage() {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="mx-auto max-w-2xl text-center mb-8">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-50 dark:bg-indigo-900/20">
-            <svg className="h-4 w-4 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 002-2H5a2 2 0 002-2v10a2 2 0 002 2z" />
-            </svg>
-          </div>
-
-          <h1 className="text-base font-semibold text-surface-900 dark:text-surface-50">
-            {t("emailGeneration.history.title")}
-          </h1>
-
-          <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-            {t("emailGeneration.history.subtitle")}
-          </p>
-        </header>
+        <PageHeader
+          title={t("emailGeneration.history.title")}
+          description={t("emailGeneration.history.subtitle")}
+          leading={<Mail className="h-5 w-5" aria-hidden="true" />}
+        />
 
         <section className="space-y-3 mb-6">
           <div className="flex flex-col gap-2">
@@ -107,16 +97,16 @@ export function EmailHistoryPage() {
                   placeholder={t("emailGeneration.history.searchPlaceholder")}
                   value={search}
                   onChange={(e) => handleSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-1.5 text-xs bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500/30 text-surface-800 dark:text-surface-200 placeholder:text-surface-400"
+                  className="w-full pl-9 pr-4 py-1.5 text-xs bg-white dark:bg-surface-900 border border-surface-200 dark:border-border-subtle rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500/30 text-surface-800 dark:text-ink-primary placeholder:text-surface-400"
                 />
               </div>
             </div>
           </div>
         </section>
 
-        <div className="mt-6 border-t border-surface-200 pt-4 dark:border-surface-800">
+        <div className="mt-6 border-t border-surface-200 pt-4 dark:border-border-subtle">
           {loading ? (
-            <div className="divide-y divide-surface-200 dark:divide-surface-800">
+            <div className="divide-y divide-surface-200 dark:divide-border-subtle">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="py-4 animate-pulse space-y-2">
                   <div className="h-4 bg-surface-200 dark:bg-surface-800 rounded w-3/4" />
@@ -131,7 +121,7 @@ export function EmailHistoryPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 002-2H5a2 2 0 002-2v10a2 2 0 002 2z" />
                 </svg>
               </div>
-              <p className="text-xs font-medium text-surface-700 dark:text-surface-300">
+              <p className="text-xs font-medium text-surface-700 dark:text-ink-secondary">
                 {t("emailGeneration.history.empty")}
               </p>
               <p className="mt-1 text-[11px] text-surface-400">
@@ -166,7 +156,7 @@ export function EmailHistoryPage() {
                 />
               </div>
 
-              <div className="divide-y divide-surface-200 dark:divide-surface-800">
+              <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                 {history.map((item) => (
                   <article
                     key={item.id}
@@ -182,25 +172,31 @@ export function EmailHistoryPage() {
 
                           {item.company_name && (
                             <>
-                              <span className="text-surface-300 dark:text-surface-700">@</span>
+                              <span className="text-surface-300 dark:text-ink-secondary">@</span>
                               <span className="text-[11px] text-surface-400">
                                 {item.company_name}
                               </span>
                             </>
                           )}
 
-                          <span className="text-surface-300 dark:text-surface-700">•</span>
+                          <span className="text-surface-300 dark:text-ink-secondary">•</span>
 
                           <span className="text-[11px] text-surface-400">
                             {new Date(item.created_at).toLocaleDateString(language)}
                           </span>
                         </div>
 
-                        <h3 className="text-xs font-semibold leading-snug text-surface-900 dark:text-surface-50 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+                        <h3 className="text-xs font-semibold leading-snug text-surface-900 dark:text-ink-primary group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
                           {item.subject}
                         </h3>
 
-                        <p className="mt-1 text-[11px] text-surface-600 dark:text-surface-400 line-clamp-2">
+                        {item.send_status && item.send_status !== "not_sent" && (
+                          <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${item.send_status === "sent" ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-900 dark:text-emerald-100" : item.send_status === "unknown" ? "bg-amber-100 text-amber-900 dark:bg-amber-900 dark:text-amber-100" : "bg-surface-100 text-surface-600 dark:bg-surface-800 dark:text-ink-secondary"}`}>
+                            {t(`gmail.status.${item.send_status}`)}
+                          </span>
+                        )}
+
+                        <p className="mt-1 text-[11px] text-surface-600 dark:text-ink-secondary line-clamp-2">
                           {item.subject.slice(0, 150) + "..."}
                         </p>
                       </div>
@@ -224,7 +220,7 @@ export function EmailHistoryPage() {
                 ))}
               </div>
 
-              <div className="mt-6 flex justify-center border-t border-surface-200 pt-4 dark:border-surface-800">
+              <div className="mt-6 flex justify-center border-t border-surface-200 pt-4 dark:border-border-subtle">
                 <Pagination
                   currentPage={page}
                   totalPages={totalPages}
@@ -241,7 +237,7 @@ export function EmailHistoryPage() {
           title={t("emailGeneration.history.deleteModal.title")}
           description={t("emailGeneration.history.deleteModal.description")}
         >
-          <p className="text-xs text-surface-600 dark:text-surface-400 mb-6">
+          <p className="text-xs text-surface-600 dark:text-ink-secondary mb-6">
             {t("emailGeneration.history.deleteModal.confirm")}
           </p>
           <div className="flex justify-end gap-2">

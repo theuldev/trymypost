@@ -1,11 +1,13 @@
 import {
   forwardRef,
-  InputHTMLAttributes,
-  TextareaHTMLAttributes,
-  LabelHTMLAttributes,
+  useId,
+  type InputHTMLAttributes,
+  type TextareaHTMLAttributes,
+  type LabelHTMLAttributes,
 } from 'react'
-import { Upload } from 'lucide-react'
+import { Upload } from "@/components/ui/icons"
 import { cn } from '@/utils/cn'
+import { useWorkspaceId } from '@/features/workspace/WorkspaceContext'
 
 
 export interface InputProps
@@ -31,7 +33,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     },
     ref
   ) => {
-    const inputId = id || rest.name || 'input'
+    const generatedId = useId()
+    const inputId = useWorkspaceId(id || rest.name || generatedId)
 
     return (
       <div className={cn('w-full', className)}>
@@ -39,7 +42,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
+            className="mb-1 block text-[12px] font-medium text-surface-700 dark:text-ink-secondary"
           >
             {label}
           </label>
@@ -52,20 +55,20 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           type={type}
           value={value}
           className={cn(
-            'w-full min-h-8 px-3 py-1.5',
-            'rounded-md',
-            'border bg-white dark:bg-surface-900',
-            'text-xs text-surface-800 dark:text-surface-200',
-            'placeholder:text-surface-400 dark:placeholder:text-surface-500',
+            'w-full min-h-9 px-3 py-1.5',
+            'rounded-lg',
+            'border bg-white dark:border-border-subtle dark:bg-elevated',
+            'text-[13px] text-surface-800 dark:text-ink-primary',
+            'placeholder:text-surface-400 dark:placeholder:text-ink-muted',
             'transition-colors duration-150',
             'focus:outline-none',
             'focus-visible:ring-2',
-            'focus-visible:ring-primary-500/30',
+            'focus-visible:ring-primary-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-route',
             'disabled:cursor-not-allowed',
             'disabled:opacity-50',
             error
-              ? 'border-red-500 focus-visible:ring-red-500/20'
-              : 'border-surface-200 dark:border-surface-700 hover:border-surface-300 dark:hover:border-surface-600'
+              ? 'border-red-600 focus-visible:ring-red-600'
+              : 'border-surface-200 dark:border-border-subtle hover:border-surface-300 dark:hover:border-border-hover'
           )}
           aria-invalid={error ? 'true' : 'false'}
           onChange={(e) => onChange?.(e.target.value)}
@@ -83,7 +86,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
                 {error}
               </p>
             ) : (
-              <p className="text-[11px] leading-relaxed text-surface-400 dark:text-surface-500">
+              <p className="text-[11px] leading-relaxed text-surface-400 dark:text-ink-primary0">
                 {hint}
               </p>
             )}
@@ -124,7 +127,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     },
     ref
   ) => {
-    const textareaId = id || rest.name || 'textarea'
+    const generatedId = useId()
+    const textareaId = useWorkspaceId(id || rest.name || generatedId)
     const length = typeof value === 'string' ? value.length : 0
 
     return (
@@ -133,7 +137,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         {label && (
           <label
             htmlFor={textareaId}
-            className="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
+            className="mb-1 block text-[12px] font-medium text-surface-700 dark:text-ink-secondary"
           >
             {label}
           </label>
@@ -147,21 +151,21 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           maxLength={maxLength}
           className={cn(
             'w-full min-h-[88px] px-3 py-2',
-            'rounded-md',
+            'rounded-lg',
             'border bg-white dark:bg-surface-900',
-            'text-xs leading-relaxed',
-            'text-surface-800 dark:text-surface-200',
-            'placeholder:text-surface-400 dark:placeholder:text-surface-500',
+            'text-[13px] leading-relaxed',
+            'text-surface-800 dark:text-ink-primary',
+            'placeholder:text-surface-400 dark:placeholder:text-ink-muted',
             'resize-y',
             'transition-colors duration-150',
             'focus:outline-none',
             'focus-visible:ring-2',
-            'focus-visible:ring-primary-500/30',
+            'focus-visible:ring-primary-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-route',
             'disabled:cursor-not-allowed',
             'disabled:opacity-50',
             error
-              ? 'border-red-500 focus-visible:ring-red-500/20'
-              : 'border-surface-200 dark:border-surface-700 hover:border-surface-300 dark:hover:border-surface-600'
+              ? 'border-red-600 focus-visible:ring-red-600'
+              : 'border-surface-200 dark:border-border-subtle hover:border-surface-300 dark:hover:border-border-hover'
           )}
           aria-invalid={error ? 'true' : 'false'}
           onChange={(e) => onChange?.(e.target.value)}
@@ -180,7 +184,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
                   {error}
                 </p>
               ) : hint ? (
-                <p className="text-[11px] leading-relaxed text-surface-400 dark:text-surface-500">
+                <p className="text-[11px] leading-relaxed text-surface-400 dark:text-ink-primary0">
                   {hint}
                 </p>
               ) : null}
@@ -192,7 +196,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
                   'shrink-0 text-[10px]',
                   length > maxLength
                     ? 'text-red-500'
-                    : 'text-surface-400 dark:text-surface-500'
+                    : 'text-surface-400 dark:text-ink-primary0'
                 )}
               >
                 {length}/{maxLength}
@@ -211,23 +215,26 @@ Textarea.displayName = 'Textarea'
 /*                                    LABEL                                   */
 /* -------------------------------------------------------------------------- */
 
-export interface LabelProps
-  extends LabelHTMLAttributes<HTMLLabelElement> {}
+export type LabelProps = LabelHTMLAttributes<HTMLLabelElement>
 
 export const Label = forwardRef<HTMLLabelElement, LabelProps>(
-  ({ className, children, ...rest }, ref) => (
+  ({ className, children, htmlFor, ...rest }, ref) => {
+    const targetId = useWorkspaceId(htmlFor)
+    return (
     <label
       ref={ref}
+      htmlFor={targetId}
       className={cn(
         'block text-xs font-medium',
-        'text-surface-700 dark:text-surface-300',
+        'text-surface-700 dark:text-ink-secondary',
         className
       )}
       {...rest}
     >
       {children}
     </label>
-  )
+    )
+  }
 )
 
 Label.displayName = 'Label'
@@ -268,7 +275,8 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
     },
     ref
   ) => {
-    const inputId = id || rest.name || 'file-input'
+    const generatedId = useId()
+    const inputId = useWorkspaceId(id || rest.name || generatedId)
 
     return (
       <div className={cn('w-full', className)}>
@@ -276,7 +284,7 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="mb-1 block text-xs font-medium text-surface-700 dark:text-surface-300"
+            className="mb-1 block text-xs font-medium text-surface-700 dark:text-ink-secondary"
           >
             {label}
           </label>
@@ -302,9 +310,9 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
           <div
             className={cn(
               'flex min-h-8 items-center gap-2',
-              'rounded-md',
+              'rounded-lg',
               'border px-3 py-1.5',
-              'bg-white dark:bg-surface-900',
+              'bg-white dark:bg-elevated',
               'transition-colors duration-150',
 
               disabled && 'cursor-not-allowed opacity-50',
@@ -312,19 +320,19 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
               error
                 ? 'border-red-500'
                 : cn(
-                    'border-surface-200 dark:border-surface-700',
-                    'hover:border-surface-300 dark:hover:border-surface-600'
+                    'border-surface-200 dark:border-border-subtle',
+                    'hover:border-surface-300 dark:hover:border-border-hover'
                   )
             )}
           >
             {/* Icon */}
             <Upload
-              className="h-3.5 w-3.5 shrink-0 text-surface-400 dark:text-surface-500"
+              className="h-3.5 w-3.5 shrink-0 text-surface-400 dark:text-ink-primary0"
               aria-hidden="true"
             />
 
             {/* Filename */}
-            <span className="min-w-0 flex-1 truncate text-xs text-surface-700 dark:text-surface-300">
+            <span className="min-w-0 flex-1 truncate text-[13px] text-surface-700 dark:text-ink-secondary">
               {value
                 ? value.name
                 : multiple
@@ -345,7 +353,7 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
                 {error}
               </p>
             ) : (
-              <p className="text-[11px] leading-relaxed text-surface-400 dark:text-surface-500">
+              <p className="text-[11px] leading-relaxed text-surface-400 dark:text-ink-primary0">
                 {hint}
               </p>
             )}

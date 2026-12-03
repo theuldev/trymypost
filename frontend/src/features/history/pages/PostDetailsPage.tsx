@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   AlertTriangle,
   CheckCircle,
@@ -12,29 +12,32 @@ import {
   FileText,
   Heart,
   History,
-  Image as ImageIcon,
   Palette,
   RefreshCw,
   Share2,
   Tag,
   Trash2,
   Wand2,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
-import { Breadcrumb } from "@/components/ui/Breadcrumb";
+import { copyPageLink, copyText, saveBlob } from "@/platform/native";
 import { Badge } from "@/components/ui/Badge";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { postsApi } from "@/services/posts";
 import { useUIStore } from "@/store";
 import { cn } from "@/utils/cn";
-import { CodeExample } from "@/types";
-import { PostEdit } from "@/types/index";
+import type { CodeExample, PostEdit } from "@/types";
 import { ExportCodeImageModal } from "../components/ExportCodeImageModal";
 import { UsagePanel } from "../components/UsagePanel";
-import { mediaUrl } from "@/services/api";
 import { useTranslation } from "@/i18n";
+import { PostContentEditor } from "@/features/post-editing/PostContentEditor";
+import { resolveCurrentContent } from "@/features/post-editing/currentPostContent";
+import { PostImageAction } from "@/features/post-editing/PostImageAction";
+import { useHistoryNavigationGuard } from "@/hooks/useHistoryNavigationGuard";
+import { useWorkspace, useWorkspaceActive } from '@/features/workspace/WorkspaceContext';
 
 type DetailTab =
   | "posts"
@@ -57,7 +60,7 @@ export function PostDetailsPage() {
 }
 
 function DetailView({ id }: { id: string }) {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { addToast } = useUIStore();
   const queryClient = useQueryClient();
@@ -67,6 +70,12 @@ function DetailView({ id }: { id: string }) {
     useState<number>(0);
   const [copied, setCopied] = useState<boolean>(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean>(false);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [savedOverrides, setSavedOverrides] = useState<Record<number, string>>({});
+  const [pendingVariationIndex, setPendingVariationIndex] = useState<number | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<string | null>(null);
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
+  const [guardError, setGuardError] = useState(false);
 
   const {
     data: post,
@@ -89,6 +98,83 @@ function DetailView({ id }: { id: string }) {
     () => edits.filter((edit) => edit.post_index === selectedVariationIndex),
     [edits, selectedVariationIndex]
   );
+  const savedContent = (index: number) => {
+    const variation = post?.posts_data?.[index];
+    if (!variation) return "";
+    return savedOverrides[index] ?? resolveCurrentContent(variation, edits, index).content;
+  };
+  const displayContent = (index: number) => drafts[index] ?? savedContent(index);
+  const dirty = drafts[selectedVariationIndex] !== undefined && drafts[selectedVariationIndex] !== savedContent(selectedVariationIndex);
+  const historyGuard = useHistoryNavigationGuard(dirty);
+  const workspace = useWorkspace();
+  const active = useWorkspaceActive();
+
+  useEffect(() => {
+    if (!dirty) return;
+    const currentUrl = window.location.href;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const interceptHistory = (event: PopStateEvent) => {
+      if (workspace || !active) return;
+      const attempted = new URL(window.location.href);
+      window.history.pushState({}, '', currentUrl);
+      event.stopImmediatePropagation();
+      setPendingPath(attempted.hash.startsWith('#/') ? attempted.hash.slice(1) : `${attempted.pathname}${attempted.search}`);
+    };
+    const interceptLink = (event: MouseEvent) => {
+      if (!active) return;
+      const anchor = (event.target as Element | null)?.closest('a[href]') as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setPendingPath(url.hash.startsWith('#/') ? url.hash.slice(1) : `${url.pathname}${url.search}`);
+    };
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener('popstate', interceptHistory, true);
+    document.addEventListener('click', interceptLink, true);
+    return () => { window.removeEventListener("beforeunload", warn); window.removeEventListener('popstate', interceptHistory, true); document.removeEventListener('click', interceptLink, true); };
+  }, [dirty, active, workspace]);
+
+  const persistRestore = async (content: string) => {
+    const variation = post?.posts_data?.[selectedVariationIndex];
+    if (!variation) return;
+    await postsApi.saveEdit(id, { post_index: selectedVariationIndex, content, original_content: variation.content });
+    setSavedOverrides((old) => ({ ...old, [selectedVariationIndex]: content }));
+    setDrafts((old) => { const next = { ...old }; delete next[selectedVariationIndex]; return next; });
+    await queryClient.invalidateQueries({ queryKey: ["post-edits", id] });
+    await queryClient.invalidateQueries({ queryKey: ["post", id] });
+    setActiveTab("posts");
+    setGuardError(false);
+  };
+
+  const saveDraft = async () => {
+    const variation = post?.posts_data?.[selectedVariationIndex];
+    if (!variation) return;
+    try {
+      const content = displayContent(selectedVariationIndex);
+      await postsApi.saveEdit(id, { post_index: selectedVariationIndex, content, original_content: variation.content });
+      setSavedOverrides((old) => ({ ...old, [selectedVariationIndex]: content }));
+      setDrafts((old) => { const next = { ...old }; delete next[selectedVariationIndex]; return next; });
+      await queryClient.invalidateQueries({ queryKey: ["post-edits", id] });
+      await queryClient.invalidateQueries({ queryKey: ["post", id] });
+      if (pendingRestore !== null) await persistRestore(pendingRestore);
+      if (pendingVariationIndex !== null) setSelectedVariationIndex(pendingVariationIndex);
+      if (pendingPath) navigate(pendingPath);
+      historyGuard.confirmNavigation();
+      setPendingVariationIndex(null);
+      setPendingRestore(null);
+      setPendingPath(null);
+      setGuardError(false);
+    } catch { setGuardError(true); }
+  };
+
+  const restoreVersion = async (content: string) => {
+    if (dirty) { setPendingRestore(content); return; }
+    try {
+      await persistRestore(content);
+    } catch { setGuardError(true); }
+  };
 
   const deleteMutation = useMutation({
     mutationFn: () => postsApi.delete(id),
@@ -114,21 +200,6 @@ function DetailView({ id }: { id: string }) {
     },
   });
 
-  const imageMutation = useMutation({
-    mutationFn: () => postsApi.generateImage(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["post", id] });
-      queryClient.invalidateQueries({ queryKey: ["post-usage", id] });
-      queryClient.invalidateQueries({ queryKey: ["history"] });
-      addToast({ type: "success", message: t("hist.image.success") });
-    },
-    onError: (error: any) => {
-      addToast({
-        type: "error",
-        message: error?.response?.data?.detail || t("hist.image.error"),
-      });
-    },
-  });
 
   const favoriteMutation = useMutation({
     mutationFn: () =>
@@ -171,7 +242,7 @@ function DetailView({ id }: { id: string }) {
     message = t("hist.toast.copied")
   ) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await copyText(text);
 
       setCopied(true);
 
@@ -193,7 +264,7 @@ function DetailView({ id }: { id: string }) {
 
   const handleShare = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await copyPageLink();
 
       addToast({
         type: "success",
@@ -207,7 +278,7 @@ function DetailView({ id }: { id: string }) {
     }
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!post) {
       return;
     }
@@ -216,8 +287,8 @@ function DetailView({ id }: { id: string }) {
 
     const content = variations
       .map(
-        (variation, index) =>
-          `${t("hist.variation", { n: index + 1 })}\n\n${variation.content}`
+        (_variation, index) =>
+          `${t("hist.variation", { n: index + 1 })}\n\n${displayContent(index)}`
       )
       .join("\n\n------------------------------\n\n");
 
@@ -225,22 +296,15 @@ function DetailView({ id }: { id: string }) {
       type: "text/plain;charset=utf-8",
     });
 
-    const url = URL.createObjectURL(blob);
-
-    const anchor = document.createElement("a");
-
-    anchor.href = url;
-    anchor.download =
-      `${post.topic?.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "post"}.txt`;
-
-    anchor.click();
-
-    URL.revokeObjectURL(url);
+    await saveBlob(
+      blob,
+      `${post.topic?.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "post"}.txt`,
+    );
   };
 
   const selectVariation = (index: number) => {
-    setSelectedVariationIndex(index);
-    setActiveTab("posts");
+    if (dirty) setPendingVariationIndex(index);
+    else { setSelectedVariationIndex(index); setActiveTab("posts"); }
   };
 
   const tabsConfig = useMemo(() => {
@@ -306,7 +370,7 @@ function DetailView({ id }: { id: string }) {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-surface-50 dark:bg-surface-950 flex items-center justify-center">
+      <div className="min-h-screen bg-surface-50 dark:bg-route flex items-center justify-center">
         <div className="animate-pulse space-y-4 w-full max-w-2xl px-4">
           <div className="h-6 bg-surface-200 dark:bg-surface-800 rounded w-1/4" />
           <div className="h-40 bg-surface-200 dark:bg-surface-800 rounded" />
@@ -317,18 +381,16 @@ function DetailView({ id }: { id: string }) {
 
   if (isError || !post) {
     return (
-      <div className="min-h-screen bg-surface-50 dark:bg-surface-950">
+      <div className="min-h-screen bg-surface-50 dark:bg-route">
         <div className="mx-auto flex min-h-screen w-full max-w-3xl items-center justify-center px-4 py-8">
           <div className="w-full max-w-md text-center">
             <div className="mx-auto mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-surface-100 dark:bg-surface-900">
               <AlertTriangle className="h-4 w-4 text-surface-400" />
             </div>
 
-            <h1 className="text-sm font-semibold text-surface-900 dark:text-surface-50">
-              {t("hist.error.title")}
-            </h1>
+            <PageHeader title={t("hist.error.title")} className="mb-0 justify-center text-center" />
 
-            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+            <p className="mt-1 text-xs text-surface-500 dark:text-ink-secondary">
               {t("hist.error.description")}
             </p>
 
@@ -342,13 +404,6 @@ function DetailView({ id }: { id: string }) {
                 {t("hist.error.retry")}
               </Button>
 
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate("/history")}
-              >
-                {t("hist.error.back")}
-              </Button>
             </div>
           </div>
         </div>
@@ -368,9 +423,9 @@ function DetailView({ id }: { id: string }) {
   const variationCodeExamples = currentVariation?.code_examples ?? [];
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-surface-950">
+    <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <header className="border-b border-surface-200 pb-5 dark:border-surface-800">
+        <div className="border-b border-surface-200 pb-5 dark:border-border-subtle">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
 
@@ -389,7 +444,7 @@ function DetailView({ id }: { id: string }) {
                   {post.status}
                 </Badge>
 
-                {(post.is_edited || currentVariation?.is_edited) && (
+                {(post.is_edited || currentVariation?.is_edited || variationEdits.length > 0) && (
                   <Badge
                     variant="warning"
                     size="sm"
@@ -403,7 +458,7 @@ function DetailView({ id }: { id: string }) {
                   {post.format}
                 </span>
 
-                <span className="text-surface-300 dark:text-surface-700">
+                <span className="text-surface-300 dark:text-ink-secondary">
                   •
                 </span>
 
@@ -411,7 +466,7 @@ function DetailView({ id }: { id: string }) {
                   {post.style}
                 </span>
 
-                <span className="text-surface-300 dark:text-surface-700">
+                <span className="text-surface-300 dark:text-ink-secondary">
                   •
                 </span>
 
@@ -420,25 +475,16 @@ function DetailView({ id }: { id: string }) {
                 </span>
               </div>
 
-              <h1 className="text-base font-semibold leading-snug text-surface-900 dark:text-surface-50">
-                {post.topic}
-              </h1>
+              <PageHeader title={post.topic} className="mb-0" />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() =>
-                  navigate(`/tools/editor/${post.id}`, {
-                    state: {
-                      initialContent: currentVariation?.content,
-                      initialTopic: post.topic,
-                      initialPostIndex: selectedVariationIndex,
-                    },
-                  })
-                }
+                onClick={() => setActiveTab("posts")}
                 title={t("hist.actions.editInEditor")}
+                aria-label={t("hist.actions.editInEditor")}
               >
                 <Edit3 className="h-3.5 w-3.5" />
               </Button>
@@ -448,6 +494,7 @@ function DetailView({ id }: { id: string }) {
                 size="sm"
                 onClick={handleShare}
                 title={t("hist.actions.share")}
+                aria-label={t("hist.actions.share")}
               >
                 <Share2 className="h-3.5 w-3.5" />
               </Button>
@@ -457,6 +504,7 @@ function DetailView({ id }: { id: string }) {
                 size="sm"
                 onClick={handleDownload}
                 title={t("hist.actions.downloadTxt")}
+                aria-label={t("hist.actions.downloadTxt")}
               >
                 <Download className="h-3.5 w-3.5" />
               </Button>
@@ -470,6 +518,9 @@ function DetailView({ id }: { id: string }) {
                     ? t("hist.actions.removeFavorite")
                     : t("hist.actions.favorite")
                 }
+                aria-label={post.is_favorite
+                  ? t("hist.actions.removeFavorite")
+                  : t("hist.actions.favorite")}
               >
                 <Heart
                   className={cn(
@@ -486,12 +537,13 @@ function DetailView({ id }: { id: string }) {
                 size="sm"
                 onClick={handleDelete}
                 title={t("hist.actions.delete")}
+                aria-label={t("hist.actions.delete")}
               >
                 <Trash2 className="h-3.5 w-3.5 text-red-500" />
               </Button>
             </div>
           </div>
-        </header>
+        </div>
 
         <section className="mt-6">
           {variations.length > 1 && (
@@ -504,8 +556,8 @@ function DetailView({ id }: { id: string }) {
                   className={cn(
                     "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
                     index === selectedVariationIndex
-                      ? "bg-primary-100 text-primary-700 dark:bg-primary-950/60 dark:text-primary-400"
-                      : "text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-800"
+                      ? "bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100"
+                      : "text-surface-500 hover:bg-surface-100 dark:hover:bg-surface-hover"
                   )}
                 >
                   {t("hist.variation", { n: index + 1 })}
@@ -514,7 +566,7 @@ function DetailView({ id }: { id: string }) {
             </div>
           )}
 
-          <div className="mb-6 border-b border-surface-200 dark:border-surface-800">
+          <div className="mb-6 border-b border-surface-200 dark:border-border-subtle">
             <div className="flex flex-wrap gap-1">
               {tabsConfig.map((tab) => {
                 const Icon = tab.icon;
@@ -542,7 +594,7 @@ function DetailView({ id }: { id: string }) {
                         className={cn(
                           "rounded-full px-1.5 py-0.5 text-[10px]",
                           activeTab === tab.key
-                            ? "bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                            ? "bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100"
                             : "bg-surface-100 text-surface-500 dark:bg-surface-800"
                         )}
                       >
@@ -560,18 +612,26 @@ function DetailView({ id }: { id: string }) {
             <div className="space-y-4">
               {currentVariation ? (
                 <div className="space-y-4">
-                  <div className="border-l-2 border-primary-500 py-1 pl-4">
-                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-surface-800 dark:text-surface-200">
-                      {currentVariation.content}
-                    </p>
-                  </div>
+                  <PostContentEditor key={`${post.id}-${selectedVariationIndex}`}
+                    postId={post.id} postIndex={selectedVariationIndex} originalContent={currentVariation.content}
+                    initialContent={savedContent(selectedVariationIndex)} draft={displayContent(selectedVariationIndex)}
+                    onDraftChange={(value) => setDrafts((old) => {
+                      const next = { ...old };
+                      if (value === savedContent(selectedVariationIndex)) delete next[selectedVariationIndex];
+                      else next[selectedVariationIndex] = value;
+                      return next;
+                    })}
+                    onSaved={(edit) => {
+                      setSavedOverrides((old) => ({ ...old, [selectedVariationIndex]: edit.content }));
+                      setDrafts((old) => { const next = { ...old }; delete next[selectedVariationIndex]; return next; });
+                    }} />
 
                   <div className="flex items-center gap-2 pt-2">
                     <Button
                       variant="ghost"
                       size="sm"
                       onClick={() =>
-                        handleCopy(currentVariation.content)
+                        handleCopy(displayContent(selectedVariationIndex))
                       }
                       leftIcon={
                         copied ? (
@@ -584,25 +644,6 @@ function DetailView({ id }: { id: string }) {
                       {copied ? t("hist.copied") : t("hist.copyText")}
                     </Button>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        navigate(`/tools/editor/${post.id}`, {
-                          state: {
-                            initialContent:
-                              currentVariation.content,
-                            initialTopic: post.topic,
-                            initialPostIndex: selectedVariationIndex,
-                          },
-                        })
-                      }
-                      leftIcon={
-                        <Edit3 className="h-3.5 w-3.5" />
-                      }
-                    >
-                      {t("hist.actions.editInEditor")}
-                    </Button>
                   </div>
                 </div>
               ) : (
@@ -612,6 +653,9 @@ function DetailView({ id }: { id: string }) {
               )}
             </div>
           )}
+
+          {/* CODE */}
+          {activeTab === "posts" && <div className="mt-5"><PostImageAction postId={post.id} imageUrl={post.generated_image_url} alt={post.topic} /></div>}
 
           {/* CODE */}
           {activeTab === "code" && (
@@ -632,14 +676,14 @@ function DetailView({ id }: { id: string }) {
                       return (
                         <div
                           key={index}
-                          className="overflow-hidden rounded-lg border border-surface-200 dark:border-surface-800"
+                          className="overflow-hidden rounded-lg border border-surface-200 dark:border-border-subtle"
                         >
-                          <div className="flex items-center justify-between gap-3 border-b border-surface-200 px-3 py-2.5 dark:border-surface-800">
+                          <div className="flex items-center justify-between gap-3 border-b border-surface-200 px-3 py-2.5 dark:border-border-subtle">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <Code2 className="h-3.5 w-3.5 shrink-0 text-primary-600" />
 
-                                <span className="truncate text-xs font-medium text-surface-900 dark:text-surface-50">
+                                <span className="truncate text-xs font-medium text-surface-900 dark:text-ink-primary">
                                   {title}
                                 </span>
                               </div>
@@ -657,8 +701,8 @@ function DetailView({ id }: { id: string }) {
                           </div>
 
                           {example.language && (
-                            <div className="border-b border-surface-200 px-3 py-2 dark:border-surface-800">
-                              <p className="text-[11px] leading-relaxed text-surface-500 dark:text-surface-400">
+                            <div className="border-b border-surface-200 px-3 py-2 dark:border-border-subtle">
+                              <p className="text-[11px] leading-relaxed text-surface-500 dark:text-ink-secondary">
                                 {example.language}
                               </p>
                             </div>
@@ -680,7 +724,7 @@ function DetailView({ id }: { id: string }) {
                     <Code2 className="h-4 w-4 text-surface-400" />
                   </div>
 
-                  <p className="text-xs font-medium text-surface-700 dark:text-surface-300">
+                  <p className="text-xs font-medium text-surface-700 dark:text-ink-secondary">
                     {t("hist.codeEmpty.title")}
                   </p>
 
@@ -696,7 +740,7 @@ function DetailView({ id }: { id: string }) {
           {activeTab === "hashtags" && (
             <div className="space-y-3">
               {variationHashtags && variationHashtags.length > 0 ? (
-                <div className="divide-y divide-surface-200 dark:divide-surface-800">
+                <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                   {variationHashtags.map((h, index) => (
                     <div
                       key={`${h.tag}-${index}`}
@@ -705,7 +749,7 @@ function DetailView({ id }: { id: string }) {
                       <div className="flex min-w-0 items-center gap-2">
                         <Tag className="h-3.5 w-3.5 shrink-0 text-primary-600" />
 
-                        <span className="truncate text-xs font-medium text-surface-900 dark:text-surface-50">
+                        <span className="truncate text-xs font-medium text-surface-900 dark:text-ink-primary">
                           #{h.tag.replace(/^#/, "")}
                         </span>
                       </div>
@@ -753,7 +797,7 @@ function DetailView({ id }: { id: string }) {
           {activeTab === "hooks" && (
             <div className="space-y-4">
               {variationHooks && variationHooks.length > 0 ? (
-                <div className="divide-y divide-surface-200 dark:divide-surface-800">
+                <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                   {variationHooks.map((hook, index) => (
                     <div
                       key={index}
@@ -774,13 +818,13 @@ function DetailView({ id }: { id: string }) {
                           </Badge>
                         </div>
 
-                        <p className="text-xs font-medium leading-relaxed text-surface-900 dark:text-surface-50">
+                        <p className="text-xs font-medium leading-relaxed text-surface-900 dark:text-ink-primary">
                           {hook.text}
                         </p>
 
                         {hook.why_it_works && (
                           <p className="mt-1.5 text-[11px] leading-relaxed text-surface-400">
-                            <span className="font-medium text-surface-600 dark:text-surface-300">
+                            <span className="font-medium text-surface-600 dark:text-ink-secondary">
                               {t("hist.whyItWorks")}
                             </span>{" "}
                             {hook.why_it_works}
@@ -817,12 +861,12 @@ function DetailView({ id }: { id: string }) {
               {variationReview ? (
                 <div className="space-y-4">
                   {variationReview.score !== undefined && (
-                    <div className="flex items-center justify-between border-b border-surface-200 pb-3 dark:border-surface-800">
-                      <span className="text-xs font-medium text-surface-700 dark:text-surface-300">
+                    <div className="flex items-center justify-between border-b border-surface-200 pb-3 dark:border-border-subtle">
+                      <span className="text-xs font-medium text-surface-700 dark:text-ink-secondary">
                         {t("hist.reviewScore")}
                       </span>
 
-                      <span className="text-sm font-semibold text-surface-900 dark:text-surface-50">
+                      <span className="text-sm font-semibold text-surface-900 dark:text-ink-primary">
                         {variationReview.score} / 10
                       </span>
                     </div>
@@ -832,12 +876,12 @@ function DetailView({ id }: { id: string }) {
                     {variationReview.strengths &&
                       variationReview.strengths.length > 0 && (
                         <div>
-                          <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-surface-900 dark:text-surface-50">
+                          <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-surface-900 dark:text-ink-primary">
                             <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
                             {t("hist.strengths")}
                           </h4>
 
-                          <ul className="space-y-1 text-xs text-surface-600 dark:text-surface-400">
+                          <ul className="space-y-1 text-xs text-surface-600 dark:text-ink-secondary">
                             {variationReview.strengths.map(
                               (item: string, i: number) => (
                                 <li
@@ -859,12 +903,12 @@ function DetailView({ id }: { id: string }) {
                     {variationReview.improvements &&
                       variationReview.improvements.length > 0 && (
                         <div>
-                          <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-surface-900 dark:text-surface-50">
+                          <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-surface-900 dark:text-ink-primary">
                             <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
                             {t("hist.improvements")}
                           </h4>
 
-                          <ul className="space-y-1 text-xs text-surface-600 dark:text-surface-400">
+                          <ul className="space-y-1 text-xs text-surface-600 dark:text-ink-secondary">
                             {variationReview.improvements.map(
                               (item: string, i: number) => (
                                 <li
@@ -895,47 +939,9 @@ function DetailView({ id }: { id: string }) {
           {/* VISUAL */}
           {activeTab === "visual" && (
             <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-surface-900 dark:text-surface-50">
-                    <ImageIcon className="h-3.5 w-3.5 text-primary-600" />
-                    {t("hist.image.title")}
-                  </h4>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => imageMutation.mutate()}
-                    loading={imageMutation.isPending}
-                    leftIcon={<Wand2 className="h-3.5 w-3.5" />}
-                  >
-                    {post.generated_image_url
-                      ? t("hist.image.regenerate")
-                      : t("hist.image.generate")}
-                  </Button>
-                </div>
-
-                {post.generated_image_url ? (
-                  <a
-                    href={mediaUrl(post.generated_image_url) ?? undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={t("hist.image.openFull")}
-                  >
-                    <img
-                      src={mediaUrl(post.generated_image_url) ?? undefined}
-                      alt={post.topic}
-                      className="max-h-80 w-full rounded-lg border border-surface-200 object-cover dark:border-surface-800"
-                    />
-                  </a>
-                ) : (
-                  <p className="text-[11px] text-surface-400">
-                    {t("hist.image.generateHint")}
-                  </p>
-                )}
-              </div>
               {variationVisual ? (
                 <div className="space-y-3">
-                  <p className="text-xs leading-relaxed text-surface-700 dark:text-surface-300">
+                  <p className="text-xs leading-relaxed text-surface-700 dark:text-ink-secondary">
                     {variationVisual.visual_description}
                   </p>
 
@@ -973,15 +979,15 @@ function DetailView({ id }: { id: string }) {
           {/* VERSIONS */}
           {activeTab === "versions" && (
             <div className="space-y-4">
+              {guardError && <p role="alert" className="text-xs text-red-600">{t("postedit.saveError")}</p>}
               {variationEdits.length > 0 ? (
-                <div className="divide-y divide-surface-200 dark:divide-surface-800">
+                <div className="divide-y divide-surface-200 dark:divide-border-subtle">
                   {variationEdits.map((edit, index) => (
                     <EditVersionItem
                       key={edit.id}
                       edit={edit}
                       versionNumber={variationEdits.length - index}
-                      postId={post.id}
-                      topic={post.topic}
+                      onRestore={() => restoreVersion(edit.content)}
                       onCopy={(content) =>
                         handleCopy(content, t("hist.toast.versionCopied"))
                       }
@@ -994,7 +1000,7 @@ function DetailView({ id }: { id: string }) {
                     <History className="h-4 w-4 text-surface-400" />
                   </div>
 
-                  <p className="text-xs font-medium text-surface-700 dark:text-surface-300">
+                  <p className="text-xs font-medium text-surface-700 dark:text-ink-secondary">
                     {t("hist.versionsEmpty.title")}
                   </p>
 
@@ -1003,6 +1009,11 @@ function DetailView({ id }: { id: string }) {
                   </p>
                 </div>
               )}
+              <div className="border-t border-surface-200 pt-4 dark:border-border-subtle">
+                <p className="text-xs font-medium">{t("postedit.original")}</p>
+                <p className="mt-2 whitespace-pre-wrap text-xs">{currentVariation?.content}</p>
+                {currentVariation && <Button size="sm" variant="ghost" onClick={() => restoreVersion(currentVariation.content)}>{t("postedit.restore")}</Button>}
+              </div>
             </div>
           )}
 
@@ -1016,7 +1027,7 @@ function DetailView({ id }: { id: string }) {
           title={t("hist.deleteModal.title")}
           description={t("hist.deleteModal.description")}
         >
-          <p className="mb-6 text-xs text-surface-600 dark:text-surface-400">
+          <p className="mb-6 text-xs text-surface-600 dark:text-ink-secondary">
             {t("hist.deleteModal.confirm")}
           </p>
           <div className="flex justify-end gap-2">
@@ -1032,6 +1043,25 @@ function DetailView({ id }: { id: string }) {
             </Button>
           </div>
         </Modal>
+        <Modal isOpen={pendingVariationIndex !== null || pendingRestore !== null || pendingPath !== null || historyGuard.pendingNavigation !== null}
+          onClose={() => { setPendingVariationIndex(null); setPendingRestore(null); setPendingPath(null); historyGuard.cancelNavigation(); }}
+          title={t("postedit.leaveTitle")} description={t("postedit.leaveDescription")}>
+          {guardError && <p role="alert" className="text-xs text-red-600">{t("postedit.saveError")}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="secondary" onClick={() => { setPendingVariationIndex(null); setPendingRestore(null); setPendingPath(null); historyGuard.cancelNavigation(); }}>{t("postedit.cancel")}</Button>
+            <Button variant="secondary" onClick={async () => {
+              setDrafts((old) => { const next = { ...old }; delete next[selectedVariationIndex]; return next; });
+              try {
+                if (pendingRestore !== null) await persistRestore(pendingRestore);
+                if (pendingVariationIndex !== null) setSelectedVariationIndex(pendingVariationIndex);
+                if (pendingPath) navigate(pendingPath);
+                historyGuard.confirmNavigation();
+                setPendingVariationIndex(null); setPendingRestore(null); setPendingPath(null); setGuardError(false);
+              } catch { setGuardError(true); }
+            }}>{t("postedit.discard")}</Button>
+            <Button onClick={saveDraft}>{t("postedit.save")}</Button>
+          </div>
+        </Modal>
       </div>
     </div>
   );
@@ -1040,18 +1070,15 @@ function DetailView({ id }: { id: string }) {
 function EditVersionItem({
   edit,
   versionNumber,
-  postId,
-  topic,
+  onRestore,
   onCopy,
 }: {
   edit: PostEdit;
   versionNumber: number;
-  postId: string;
-  topic?: string;
+  onRestore: () => void;
   onCopy: (content: string) => void;
 }) {
   const { t, language } = useTranslation();
-  const navigate = useNavigate();
   const [expanded, setExpanded] = useState<boolean>(false);
 
   const createdAtLabel = new Date(edit.created_at).toLocaleString(language, {
@@ -1102,16 +1129,8 @@ function EditVersionItem({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() =>
-              navigate(`/tools/editor/${postId}`, {
-                state: {
-                  initialContent: edit.content,
-                  initialTopic: topic,
-                  initialPostIndex: edit.post_index,
-                },
-              })
-            }
-            title={t("hist.versionActions.openInEditor")}
+            onClick={onRestore}
+            title={t("postedit.restore")}
           >
             <Edit3 className="h-3.5 w-3.5" />
           </Button>
@@ -1121,7 +1140,7 @@ function EditVersionItem({
       <div className="mt-2 border-l-2 border-primary-500 py-1 pl-4">
         <p
           className={cn(
-            "whitespace-pre-wrap text-xs leading-relaxed text-surface-800 dark:text-surface-200",
+            "whitespace-pre-wrap break-words text-xs leading-relaxed text-surface-800 dark:text-ink-primary",
             !expanded && "line-clamp-3"
           )}
         >

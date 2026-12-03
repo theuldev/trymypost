@@ -77,7 +77,7 @@ export interface TaskStatusResponse {
   status: string
   current_step?: string
   progress: number
-  result?: Record<string, any>
+  result?: PostGenerationResult
   error?: string
 }
 
@@ -149,6 +149,17 @@ export interface PostVariation {
   hashtags?: HashtagItem[] | null
   hooks?: HookItem[] | null
   code_examples?: CodeExample[] | null
+}
+
+export interface PostGenerationResult {
+  post_history_id?: string
+  posts_data?: PostVariation[]
+  researched_topics?: string[]
+  hashtags?: HashtagItem[] | null
+  hooks?: HookItem[] | null
+  review?: ReviewResult | null
+  visual_suggestion?: VisualSuggestion | null
+  image_generation_error?: string | null
 }
 
 export interface HashtagItem {
@@ -256,21 +267,62 @@ export interface AppSettings {
   id?: string
   provider: string
   model_name: string
-  api_key?: string
-  tavily_api_key?: string
+  api_key_configured: boolean
+  api_key_reference: string | null
+  api_key_options: StoredCredentialOption[]
+  embedding_api_key_configured: boolean
+  embedding_api_key_reference: string | null
+  embedding_api_key_options: StoredCredentialOption[]
+  tavily_api_key_configured: boolean
+  tavily_api_key_reference: string | null
+  tavily_api_key_options: StoredCredentialOption[]
   temperature: number
   language: string
   image_provider?: string
   image_model?: string
-  image_api_key?: string
+  image_api_key_configured: boolean
+  image_api_key_reference: string | null
+  image_api_key_options: StoredCredentialOption[]
   guidelines?: string
   rag_chunk_size?: number
   rag_chunk_overlap?: number
   rag_top_k?: number
   rag_min_score?: number
   rag_rerank?: boolean
+  embedding_model?: string
   updated_at?: string
 }
+
+export interface StoredCredentialOption {
+  reference: string
+  source: "desktop" | "legacy"
+  selected: boolean
+}
+
+export type CredentialType =
+  | "api_key"
+  | "embedding_api_key"
+  | "tavily_api_key"
+  | "image_api_key"
+
+export type AppSettingsUpdate = Partial<
+  Omit<
+    AppSettings,
+    | "api_key_configured"
+    | "api_key_reference"
+    | "api_key_options"
+    | "embedding_api_key_configured"
+    | "embedding_api_key_reference"
+    | "embedding_api_key_options"
+    | "tavily_api_key_configured"
+    | "tavily_api_key_reference"
+    | "tavily_api_key_options"
+    | "image_api_key_configured"
+    | "image_api_key_reference"
+    | "image_api_key_options"
+    | "updated_at"
+  >
+> & Partial<Record<CredentialType, string>>
 
 export interface PostUsageRecord {
   id: string
@@ -323,6 +375,7 @@ export interface RagDocument {
   embedding_model: string
   created_at: string
   preview?: string
+  source?: string
 }
 
 export interface RagDocumentCreated {

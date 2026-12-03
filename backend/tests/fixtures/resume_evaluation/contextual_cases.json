@@ -1,0 +1,7 @@
+[
+  {"name":"first_job_pt","resume":"FORMAÇÃO\nProjeto acadêmico: desenvolvi uma API Python na universidade.","quote":"desenvolvi uma API Python","job":"Experiência profissional obrigatória em Python.","status":"partial_match"},
+  {"name":"career_transition_en","resume":"Previously a teacher. Completed a personal SQL reporting project in 2025.","quote":"Completed a personal SQL reporting project","job":"SQL reporting experience preferred.","status":"partial_match"},
+  {"name":"adjacent_technology","resume":"EXPERIÊNCIA\nDesenvolvi aplicações JavaScript para uso interno.","quote":"Desenvolvi aplicações JavaScript","job":"Java obrigatório.","status":"partial_match"},
+  {"name":"negative_pt","resume":"EXPERIÊNCIA\nKubernetes: sem experiência. Desenvolvi APIs Python.","quote":"Kubernetes","job":"Kubernetes obrigatório.","status":"no_evidence"},
+  {"name":"positive_en","resume":"EXPERIENCE\nBuilt not only Python APIs but also SQL reports.","quote":"Python APIs","job":"Python APIs required.","status":"matched"}
+]

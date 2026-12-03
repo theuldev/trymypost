@@ -3,14 +3,19 @@ import { useUIStore } from "@/store";
 import { layoutDict } from "./layout";
 import { playgroundDict } from "@/features/playground/i18n";
 import { historyDict } from "@/features/history/i18n";
-import { editorDict } from "@/features/editor/i18n";
+import { postEditingDict } from "@/features/post-editing/i18n";
 import { codeImageDict } from "@/features/code-image/i18n";
 import { settingsDict } from "@/features/settings/i18n";
+import { appearanceDict } from '@/features/appearance/i18n';
 import { topicsDict } from "@/features/topics/i18n";
 import { calendarDict } from "@/features/calendar/i18n";
 import { storageDict } from "@/features/storage/i18n";
 import { emailGenerationDict } from "@/features/email-generation/i18n";
 import { auditDict } from "@/features/audit/i18n";
+import { jobAnalysisDict } from "@/features/job-analysis/i18n";
+import { resumeEvaluationDict } from "@/features/resume-evaluation/i18n";
+import { resumeContextDict } from '@/features/resume-evaluation/contextI18n';
+import { authDict } from '@/features/auth/i18n';
 
 export type AppLanguage = "pt-BR" | "en-US";
 
@@ -21,27 +26,37 @@ const translations: TranslationDict = {
     ...layoutDict["pt-BR"],
     ...playgroundDict["pt-BR"],
     ...historyDict["pt-BR"],
-    ...editorDict["pt-BR"],
+    ...postEditingDict["pt-BR"],
     ...codeImageDict["pt-BR"],
     ...settingsDict["pt-BR"],
+    ...appearanceDict['pt-BR'],
     ...topicsDict["pt-BR"],
     ...calendarDict["pt-BR"],
     ...storageDict["pt-BR"],
     ...emailGenerationDict["pt-BR"],
     ...auditDict["pt-BR"],
+    ...jobAnalysisDict["pt-BR"],
+    ...resumeEvaluationDict["pt-BR"],
+    ...resumeContextDict['pt-BR'],
+    ...authDict['pt-BR'],
   },
   "en-US": {
     ...layoutDict["en-US"],
     ...playgroundDict["en-US"],
     ...historyDict["en-US"],
-    ...editorDict["en-US"],
+    ...postEditingDict["en-US"],
     ...codeImageDict["en-US"],
     ...settingsDict["en-US"],
+    ...appearanceDict['en-US'],
     ...topicsDict["en-US"],
     ...calendarDict["en-US"],
     ...storageDict["en-US"],
     ...emailGenerationDict["en-US"],
     ...auditDict["en-US"],
+    ...jobAnalysisDict["en-US"],
+    ...resumeEvaluationDict["en-US"],
+    ...resumeContextDict['en-US'],
+    ...authDict['en-US'],
   },
 };
 

@@ -1,0 +1,55 @@
+_type: prompt
+input_variables: ["job_context", "questions_json"]
+template: |
+  Answer the open questions of a job application on behalf of the candidate,
+  based EXCLUSIVELY on the candidate evidence provided for each question.
+
+  JOB CONTEXT:
+  <job>
+  {job_context}
+  </job>
+
+  QUESTIONS (each with the candidate evidence retrieved from the resume —
+  [S1], [S2]... are evidence excerpts; "(no evidence found...)" means the
+  knowledge base has nothing relevant):
+  <questions>
+  {questions_json}
+  </questions>
+
+  Return ONLY valid JSON:
+
+  {{
+    "answers": [
+      {{
+        "id": "same question id (Q1, Q2...)",
+        "answer": "answer in Portuguese (Brazil)",
+        "confidence": "high|medium|low",
+        "sufficient_context": true or false
+      }}
+    ]
+  }}
+
+  RULES:
+  - One answer per question id, same order as received.
+  - Write in natural, professional Portuguese (Brazil), in the candidate's
+    voice (first person). Objective and specific: 2-6 sentences.
+  - Ground answers ONLY in the evidence provided. NEVER invent experiences,
+    technologies, employers, projects, achievements or numbers. Do not add
+    technologies that are not evidenced.
+  - Avoid robotic or excessively generic answers ("tenho grande experiência
+    e posso contribuir muito"): mention concrete experiences from the evidence.
+  - If the evidence is insufficient to answer reliably: set
+    "sufficient_context": false, "confidence": "low" and write a short honest
+    answer stating that the resume does not evidence this (e.g. "meu histórico
+    não detalha experiência com X" or suggesting the user completes it) —
+    do NOT fabricate.
+  - Salary questions ("pretensão salarial"): use the job salary range and the
+    candidate's stated expectation provided in the JOB CONTEXT. If neither
+    exists, answer honestly (e.g. propose discussing after learning more
+    about the role) and set sufficient_context=false.
+  - Motivation questions ("por que você quer trabalhar conosco?"): draft a
+    concrete answer grounded in aspects of THIS job (technologies, challenges,
+    responsibilities), but set sufficient_context=false — motivation is
+    personal and the user must personalize it.
+  - Never mention "base de conhecimento", "RAG", "sistema" or this analysis
+    process in the answers.

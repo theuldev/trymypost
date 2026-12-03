@@ -480,7 +480,7 @@ export const SYNTAX_THEMES: SyntaxTheme[] = [
 export const DEFAULT_SYNTAX_THEME = "vscode-dark";
 
 export function getSyntaxTheme(value: string): SyntaxTheme {
-  return SYNTAX_THEMES.find((t) => t.value === value) ?? SYNTAX_THEMES[0];
+  return SYNTAX_THEMES.find((t) => t.value === value) ?? SYNTAX_THEMES[0]!;
 }
 
 export function getSyntaxThemeOptions(_t: Translator) {
