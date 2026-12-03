@@ -177,3 +177,10 @@ select.candidate-answer { min-height: 38px; }
   .workspace { padding-inline: 16px; }
   .profile-card { margin-inline: 16px; }
 }
+
+.signin-form { display: grid; gap: 10px; }
+.signin-form .field { display: grid; gap: 4px; color: var(--text-secondary); font-size: 11px; font-weight: 550; }
+.signin-form input { padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--app-background); color: var(--text-primary); font-size: 12px; }
+.account-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-left: 0; }
+.account-line #account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel[data-signed-out="true"] .workspace, .panel[data-signed-out="true"] .fill-actions, .panel[data-signed-out="true"] #profile-card { display: none; }

@@ -88,15 +88,22 @@ tenancy layer is independent of how users sign in.
 | P3-5 | Rate limits and per-user quotas on generation endpoints | login/register limited (in-process); generation quotas **not started** |
 | P3-6 | Frontend: login/register pages, token storage, 401 handling, route guard | **done** — `features/auth` (AuthGate, LoginPage, authStore), sign-out in the header, query cache cleared on sign-out/account change; 221 frontend tests, tsc and eslint green |
 
-## P4 — Extension over HTTPS
+## P4 — Extension over HTTPS (status: done; not exercised in a real browser)
 
-| ID | Task | Acceptance |
+| ID | Task | Result |
 | --- | --- | --- |
-| P4-1 | Replace `chrome.runtime.connectNative` in `background.js` with an API client (`fetch` + bearer token); keep the message contract with `popup.js`/`content.js` | existing `browserExtension*.test.ts` adapted and green |
-| P4-2 | Extension login: popup sign-in against `/auth/login` (or "connect" via a one-time code from the web app); token in `chrome.storage.local` | tests |
-| P4-3 | Manifest: drop `nativeMessaging`, set `host_permissions` for the API origin, rename ("TryMyPost Autofill"), keep the dev `key` only for local builds | manifest test |
-| P4-4 | Backend: tighten CORS (`chrome-extension://<id>` allowlist instead of a regex), token scopes for autofill endpoints | tests |
-| P4-5 | Docs: install/unpacked-load and publishing notes | doc exists |
+| P4-1 | Replace `chrome.runtime.connectNative` in `background.js` with an API client (`fetch` + bearer token); keep the message contract with `popup.js`/`content.js` | **done** — profile, resume chunks and suggestions go through `apiRequest`; polling and desktop-pushed commands removed |
+| P4-2 | Extension login: popup sign-in against `/auth/login`; token in `chrome.storage.local` | **done** — sign-in card (server, e-mail, password), sign-out, 401 handling; API URL must be https (http only for localhost) |
+| P4-3 | Manifest: drop `nativeMessaging`, set host permissions, rename | **done** — `nativeMessaging` removed; existing `http(s)://*/*` host permissions cover the API; dev `key` kept for stable local ID |
+| P4-4 | Backend: tighten CORS | **done** — removed the `chrome-extension://.*` regex (service-worker fetches with host permissions are not subject to CORS) |
+| P4-5 | Docs | **done** — `extension/README.md` |
+
+Verification: 68 extension tests (background transport, popup sign-in, panel,
+autofill) run in jsdom against mocked `chrome`/`fetch`. **Not verified:** loading
+the unpacked extension in Chrome/Brave and filling a real application form.
+Known leftovers: the `desktop-connection` element id in `popup.html` keeps its
+old name; the desktop-UI-triggered scan/fill commands (`poll`) have no web
+equivalent — filling starts from the panel only.
 
 ## P5 — Cleanup and local delivery
 

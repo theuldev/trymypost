@@ -1,27 +1,15 @@
-const HOST_NAME = "com.trymypost.desktop";
-const POLL_INTERVAL_MS = 1200;
+const DEFAULT_API_BASE = "http://localhost:8000";
+const ACCOUNT_KEY = "tryMyPostAccountV1";
 const PROFILE_KEY = "tryMyPostCandidateProfileV1";
 const SCAN_KEY = "tryMyPostAutofillScanV1";
 const PROGRESS_KEY = "tryMyPostAutofillProgressV1";
 
-let port = null;
-let pollTimer = null;
-let retryDelay = 1000;
-let retryTimer = null;
-let connecting = false;
-let intentionallyClosedPort = null;
-let pendingNativeOperation = null;
-let profileSyncRequested = false;
-let profileSyncWaiters = [];
-let nativeRequestWaiter = null;
-let nativeRequestPending = false;
-let lastResponseAt = 0;
-let lastResponseOk = false;
-let lastNativeError = null;
+let profileSyncPromise = null;
+let lastApiOk = false;
+let lastApiError = null;
+let accountCache = { signedIn: false, email: null, apiBase: DEFAULT_API_BASE };
 let profileAvailable = null;
 let profileSyncedAt = null;
-let browserName = "chrome";
-let activeTab = null;
 let autofillStage = "idle";
 let autofillTabId = null;
 let autofillError = null;
@@ -36,6 +24,7 @@ const invalidatingTabIds = new Set();
 let nextCommandId = Date.now();
 
 void readProfileRecord();
+void refreshAccountCache();
 
 function sessionStorage() {
   const area = chrome.storage?.session;
@@ -66,183 +55,202 @@ function errorDiagnostic(error) {
   return message.replace(/https?:\/\/\S+/gi, "[página]").replace(/\s+/g, " ").slice(0, 160);
 }
 
-function normalizeNativeError(error) {
-  const message = error instanceof Error ? error.message : String(error || "native_host_unavailable");
-  const normalized = message.toLowerCase();
-  if (normalized.includes("specified native messaging host not found")
-    || normalized.includes("native messaging host not found")
-    || normalized.includes("access to the specified native messaging host is forbidden")
-    || normalized.includes("no such native application")) {
-    return { error: "native_host_unavailable", diagnostic: errorDiagnostic(message) };
+function persistentStorage() {
+  const area = chrome.storage?.local;
+  if (!area) {
+    const error = new Error("extension_reload_required");
+    error.code = "extension_reload_required";
+    throw error;
   }
-  if (normalized.includes("native host has exited")
-    || normalized.includes("native messaging host has exited")
-    || normalized.includes("port closed")
-    || normalized.includes("disconnected")) {
-    return { error: "native_host_disconnected", diagnostic: errorDiagnostic(message) };
-  }
-  if (/^[a-z][a-z0-9_]{1,63}$/.test(message)) return { error: message, diagnostic: "" };
-  return { error: "native_host_unavailable", diagnostic: errorDiagnostic(message) };
+  return area;
 }
 
-function connect() {
-  if (port || connecting) return;
-  connecting = true;
-
+/** Accepts https:// origins (and http:// only for local development servers). */
+function normalizeApiBase(value) {
+  let url;
   try {
-    const connection = chrome.runtime.connectNative(HOST_NAME);
-    port = connection;
-    connecting = false;
-    lastResponseAt = 0;
-    lastResponseOk = false;
-    connection.onMessage.addListener(handleNativeMessage);
-    connection.onDisconnect.addListener(() => {
-      const error = chrome.runtime.lastError?.message || "native_host_disconnected";
-      if (intentionallyClosedPort === connection) {
-        intentionallyClosedPort = null;
-        return;
-      }
-      if (port !== connection) return;
+    url = new URL(String(value || "").trim());
+  } catch {
+    return null;
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+  if (url.username || url.password || url.search || url.hash) return null;
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
 
-      port = null;
-      pendingNativeOperation = null;
-      lastResponseOk = false;
-      const nativeError = normalizeNativeError(error);
-      lastNativeError = nativeError.error;
-      profileSyncRequested = false;
-      resolveProfileSyncWaiters({ ok: false, ...nativeError });
-      if (nativeRequestWaiter) { nativeRequestWaiter({ ok: false, error: nativeError.error }); nativeRequestWaiter = null; }
-      if (pollTimer !== null) clearInterval(pollTimer);
-      pollTimer = null;
-      broadcastStatus();
-      scheduleReconnect();
-    });
-
-    if (pollTimer !== null) clearInterval(pollTimer);
-    pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
-    retryDelay = 1000;
-    profileSyncRequested = true;
-    void dispatchNextNativeRequest();
-    broadcastStatus();
-  } catch (error) {
-    port = null;
-    connecting = false;
-    lastResponseOk = false;
-    const nativeError = normalizeNativeError(error);
-    lastNativeError = nativeError.error;
-    profileSyncRequested = false;
-    resolveProfileSyncWaiters({ ok: false, ...nativeError });
-    broadcastStatus();
-    scheduleReconnect();
+async function readAccount() {
+  try {
+    const values = await persistentStorage().get(ACCOUNT_KEY);
+    const account = values[ACCOUNT_KEY];
+    return account && typeof account === "object" ? account : {};
+  } catch {
+    return {};
   }
 }
 
-function scheduleReconnect() {
-  if (retryTimer !== null) return;
-  const delay = retryDelay;
-  retryDelay = Math.min(retryDelay * 2, 15000);
-  retryTimer = setTimeout(() => {
-    retryTimer = null;
-    connect();
-  }, delay);
+async function refreshAccountCache() {
+  const account = await readAccount();
+  accountCache = {
+    signedIn: typeof account.token === "string" && account.token.length > 0,
+    email: typeof account.email === "string" ? account.email : null,
+    apiBase: normalizeApiBase(account.apiBase) || DEFAULT_API_BASE,
+  };
+  broadcastStatus();
+  return accountCache;
 }
 
-function resolveProfileSyncWaiters(result) {
-  const waiters = profileSyncWaiters;
-  profileSyncWaiters = [];
-  for (const resolve of waiters) resolve(result);
+async function forgetSession() {
+  const account = await readAccount();
+  await persistentStorage().set({ [ACCOUNT_KEY]: { apiBase: account.apiBase || DEFAULT_API_BASE } });
+  try {
+    await sessionStorage().remove([PROFILE_KEY, SCAN_KEY, PROGRESS_KEY]);
+  } catch {
+    // Session storage is only a cache; the token is already gone.
+  }
+  profileAvailable = false;
+  profileSyncedAt = null;
+  lastApiOk = false;
+  lastApiError = null;
+  await refreshAccountCache();
+}
+
+function apiFailure(code) {
+  lastApiOk = false;
+  lastApiError = code;
+  return { ok: false, error: code };
+}
+
+async function readErrorDetail(response) {
+  try {
+    const body = await response.json();
+    return typeof body?.detail === "string" ? body.detail : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Authenticated call to the TryMyPost API. Never throws; resolves to
+ * { ok: true, data } or { ok: false, error } using stable error codes.
+ */
+async function apiRequest(path, { method = "GET", json, query, timeoutMs = 15000, failure = "operation_failed" } = {}) {
+  const account = await readAccount();
+  const base = normalizeApiBase(account.apiBase || DEFAULT_API_BASE);
+  if (!base) return apiFailure("invalid_api_url");
+  if (!account.token) return apiFailure("not_signed_in");
+
+  const url = new URL(`${base}/api/v1${path}`);
+  for (const [key, value] of Object.entries(query || {})) url.searchParams.set(key, String(value));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${account.token}`,
+        ...(json === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: json === undefined ? undefined : JSON.stringify(json),
+      cache: "no-store",
+      credentials: "omit",
+      signal: controller.signal,
+    });
+    if (response.status === 401) {
+      await forgetSession();
+      return apiFailure("not_signed_in");
+    }
+    if (!response.ok) {
+      const detail = await readErrorDetail(response);
+      return apiFailure(detail === "provider_missing_credentials" ? detail : failure);
+    }
+    const data = await response.json();
+    lastApiOk = true;
+    lastApiError = null;
+    return { ok: true, data };
+  } catch {
+    return apiFailure("api_unreachable");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function signIn({ apiBase, email, password }) {
+  const base = normalizeApiBase(apiBase || DEFAULT_API_BASE);
+  if (!base) return { ok: false, error: "invalid_api_url" };
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+    return { ok: false, error: "invalid_credentials" };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(`${base}/api/v1/auth/login`, {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ email: email.trim(), password }),
+      cache: "no-store",
+      credentials: "omit",
+      signal: controller.signal,
+    });
+    if (response.status === 401) return { ok: false, error: "invalid_credentials" };
+    if (response.status === 429) return { ok: false, error: "too_many_attempts" };
+    if (!response.ok) return { ok: false, error: "sign_in_failed" };
+    const body = await response.json();
+    if (typeof body?.access_token !== "string" || !body.access_token) return { ok: false, error: "sign_in_failed" };
+    await persistentStorage().set({
+      [ACCOUNT_KEY]: { apiBase: base, token: body.access_token, email: body.user?.email || email.trim() },
+    });
+    try {
+      await sessionStorage().remove([PROFILE_KEY, SCAN_KEY, PROGRESS_KEY]);
+    } catch {
+      // Cache only.
+    }
+    profileAvailable = false;
+    profileSyncedAt = null;
+    lastApiOk = true;
+    lastApiError = null;
+    await refreshAccountCache();
+    void requestProfileSync();
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "api_unreachable" };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function requestProfileSync() {
-  const result = new Promise((resolve) => profileSyncWaiters.push(resolve));
-  if (pendingNativeOperation !== "profile") profileSyncRequested = true;
-  if (!port) connect();
-  if (port) void dispatchNextNativeRequest();
-  return result;
-}
-
-async function dispatchNextNativeRequest() {
-  if (!port || pendingNativeOperation) return;
-  if (profileSyncRequested) {
-    profileSyncRequested = false;
-    pendingNativeOperation = "profile";
-    try {
-      port.postMessage({ operation: "profile" });
-    } catch (error) {
-      pendingNativeOperation = null;
-      const nativeError = normalizeNativeError(error);
-      lastNativeError = nativeError.error;
-      resolveProfileSyncWaiters({ ok: false, ...nativeError });
-      broadcastStatus();
-      scheduleReconnect();
-    }
-    return;
-  }
-  if (!nativeRequestPending) await poll();
-}
-
-async function poll() {
-  if (!port || pendingNativeOperation || profileSyncRequested || nativeRequestPending) return;
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    browserName = "chrome";
-    try {
-      if (navigator.brave) browserName = "brave";
-    } catch {
-      // Keep Chrome as the Chromium fallback.
-    }
-    activeTab = tab && Number.isInteger(tab.id)
-      ? { id: tab.id, title: tab.title || "", url: tab.url || "" }
-      : null;
-    if (!port || pendingNativeOperation || profileSyncRequested) return;
-    pendingNativeOperation = "poll";
-    port.postMessage({ operation: "poll", browser: browserName, active_tab: activeTab });
-  } catch (error) {
-    lastNativeError = error instanceof Error ? error.message : "poll_failed";
+  if (profileSyncPromise) return profileSyncPromise;
+  profileSyncPromise = (async () => {
     broadcastStatus();
-  }
-}
-
-async function handleNativeMessage(response) {
-  const operation = pendingNativeOperation;
-  pendingNativeOperation = null;
-  lastResponseAt = Date.now();
-  lastResponseOk = response?.ok === true;
-  lastNativeError = lastResponseOk ? null : response?.error || "invalid_native_response";
-  if (lastResponseOk) retryDelay = 1000;
-
-  if (operation === "profile") {
-    const profile = response?.ok === true ? sanitizeProfile(response.data) : null;
+    const response = await apiRequest("/candidate-profile", { failure: "profile_unavailable" });
+    const profile = response.ok ? sanitizeProfile(response.data) : null;
     if (profile) {
       const record = { profile, syncedAt: Date.now() };
       try {
         await sessionStorage().set({ [PROFILE_KEY]: record });
         profileAvailable = true;
         profileSyncedAt = record.syncedAt;
-        resolveProfileSyncWaiters({ ok: true, available: true, syncedAt: record.syncedAt });
+        return { ok: true, available: true, syncedAt: record.syncedAt };
       } catch {
-        resolveProfileSyncWaiters({ ok: false, error: "profile_cache_failed" });
+        return { ok: false, error: "profile_cache_failed" };
       }
-    } else {
-      const record = await readProfileRecord();
-      profileAvailable = Boolean(record?.profile);
-      profileSyncedAt = record?.syncedAt || null;
-      resolveProfileSyncWaiters({
-        ok: false,
-        available: Boolean(record?.profile),
-        syncedAt: record?.syncedAt || null,
-        error: response?.error || "profile_unavailable",
-      });
     }
-  }
-  if (["suggest", "resume"].includes(operation) && nativeRequestWaiter) {
-    nativeRequestWaiter(response);
-    nativeRequestWaiter = null;
-  }
-
-  broadcastStatus();
-  if (profileSyncRequested) void dispatchNextNativeRequest();
-  else if (!nativeRequestPending) void poll();
+    const record = await readProfileRecord();
+    profileAvailable = Boolean(record?.profile);
+    profileSyncedAt = record?.syncedAt || null;
+    return {
+      ok: false,
+      available: Boolean(record?.profile),
+      syncedAt: record?.syncedAt || null,
+      error: response.ok ? "profile_unavailable" : response.error,
+    };
+  })().finally(() => {
+    profileSyncPromise = null;
+    broadcastStatus();
+  });
+  return profileSyncPromise;
 }
 
 function sanitizeProfile(value) {
@@ -297,18 +305,18 @@ async function readProfileRecord() {
 }
 
 function statusSnapshot() {
-  const responseIsFresh = Date.now() - lastResponseAt < 5000;
-  const connection = port && responseIsFresh && lastNativeError !== "desktop_unavailable"
-    ? "connected"
-    : port && lastResponseAt === 0
-      ? "connecting"
-      : "disconnected";
+  const connection = !accountCache.signedIn
+    ? "signed_out"
+    : lastApiOk
+      ? "connected"
+      : lastApiError
+        ? "disconnected"
+        : "connecting";
   return {
     connection,
-    browser: browserName,
-    activeTab,
-    error: lastNativeError,
-    profileSyncing: pendingNativeOperation === "profile" || profileSyncRequested,
+    account: { ...accountCache },
+    error: lastApiError,
+    profileSyncing: profileSyncPromise !== null,
     autofillBusy: activePopupOperation !== null,
     autofillTabId,
     ...(profileAvailable === null ? {} : { profileAvailable, profileSyncedAt }),
@@ -350,26 +358,6 @@ function setAutofillStage(stage, error = null, field = null, context = {}, diagn
   }
   broadcastStatus();
   return persistence;
-}
-
-function reconnect() {
-  if (retryTimer !== null) clearTimeout(retryTimer);
-  retryTimer = null;
-  if (pollTimer !== null) clearInterval(pollTimer);
-  pollTimer = null;
-  pendingNativeOperation = null;
-  lastResponseAt = 0;
-  lastResponseOk = false;
-  lastNativeError = null;
-  profileSyncRequested = true;
-
-  const previousPort = port;
-  port = null;
-  if (previousPort) {
-    intentionallyClosedPort = previousPort;
-    previousPort.disconnect();
-  }
-  connect();
 }
 
 function nextOperationId() {
@@ -444,7 +432,7 @@ async function popupSnapshot(tabId = null) {
     profile: {
       available: Boolean(profileRecord?.profile),
       syncedAt: profileRecord?.syncedAt || null,
-      syncing: pendingNativeOperation === "profile" || profileSyncRequested,
+      syncing: profileSyncPromise !== null,
     },
     activeTab: tab,
     scan: currentScan,
@@ -571,26 +559,23 @@ async function scanActiveTab(tabId = null) {
   }
 }
 
-async function callNativeRequest(operation, payload) {
-  nativeRequestPending = true;
-  if (!port) connect();
-  const deadline = Date.now() + 10000;
-  while (pendingNativeOperation && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
-  if (!port || pendingNativeOperation) { nativeRequestPending = false; return { ok: false, error: "desktop_unavailable" }; }
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (result) => { if (settled) return; settled = true; nativeRequestPending = false; clearTimeout(timer); resolve(result); };
-    const timer = setTimeout(() => {
-      nativeRequestWaiter = null;
-      pendingNativeOperation = null;
-      finish({ ok: false, error: "suggestions_unavailable" });
-      reconnect();
-    }, 95000);
-    nativeRequestWaiter = finish;
-    pendingNativeOperation = operation;
-    try { port.postMessage({ operation, [operation === "resume" ? "resume_request" : "suggestion_request"]: payload }); }
-    catch { nativeRequestWaiter = null; pendingNativeOperation = null; finish({ ok: false, error: "desktop_unavailable" }); }
-  });
+async function callApiOperation(operation, payload) {
+  if (operation === "suggest") {
+    return apiRequest("/autofill/suggestions", {
+      method: "POST",
+      json: payload,
+      timeoutMs: 95000,
+      failure: "suggestions_unavailable",
+    });
+  }
+  if (operation === "resume") {
+    return apiRequest("/candidate-profile/resume", {
+      query: { resume_id: payload?.resume_id, offset: payload?.offset ?? 0 },
+      timeoutMs: 10000,
+      failure: "resume_unavailable",
+    });
+  }
+  return { ok: false, error: "operation_failed" };
 }
 
 async function generateSuggestions(tabId = null) {
@@ -602,7 +587,7 @@ async function generateSuggestions(tabId = null) {
   setAutofillStage("generating_suggestions");
   for (let start = 0; start < questions.length; start += 5) {
     const batch = questions.slice(start, start + 5);
-    const response = await callNativeRequest("suggest", {
+    const response = await callApiOperation("suggest", {
       page_url: record.url,
       job_title: record.job?.title || record.title || "",
       job_description: record.job?.description || "",
@@ -725,7 +710,7 @@ async function fillSelected(requestedIds, tabId = null) {
       const chunks = [];
       let offset = 0;
       while (offset < metadata.size) {
-        const response = await callNativeRequest("resume", { resume_id: metadata.id, offset });
+        const response = await callApiOperation("resume", { resume_id: metadata.id, offset });
         const chunk = response?.data;
         if (!response?.ok || chunk?.id !== metadata.id || chunk.offset !== offset
           || chunk.next_offset <= offset || chunk.next_offset > metadata.size
@@ -803,8 +788,12 @@ async function handlePopupMessage(message, tabId = null) {
       return { ...(await withAutofillLock("suggest", () => generateSuggestions(tabId), tabId)), snapshot: await popupSnapshot(tabId) };
     case "TRYMYPOST_FILL_SELECTED":
       return { ...(await withAutofillLock("fill", () => fillSelected(message.selectedIds, tabId), tabId)), snapshot: await popupSnapshot(tabId) };
-    case "TRYMYPOST_RECONNECT":
-      reconnect();
+    case "TRYMYPOST_SIGN_IN": {
+      const result = await signIn(message);
+      return { ...result, snapshot: await popupSnapshot(tabId) };
+    }
+    case "TRYMYPOST_SIGN_OUT":
+      await forgetSession();
       return { ok: true, snapshot: await popupSnapshot(tabId) };
     default:
       return { ok: false, error: "unknown_request" };
@@ -829,7 +818,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     "TRYMYPOST_UPDATE_ANSWER",
     "TRYMYPOST_GENERATE_SUGGESTIONS",
     "TRYMYPOST_FILL_SELECTED",
-    "TRYMYPOST_RECONNECT",
+    "TRYMYPOST_SIGN_IN",
+    "TRYMYPOST_SIGN_OUT",
   ].includes(message?.type)) {
     void handlePanelRequest(message, sender)
       .then(sendResponse)
@@ -844,18 +834,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
-function wakeConnection() {
-  if (!port) connect();
-  else if (profileSyncRequested) void dispatchNextNativeRequest();
-  else void poll();
-}
-
-chrome.runtime.onInstalled.addListener(wakeConnection);
-chrome.runtime.onStartup.addListener(wakeConnection);
-chrome.tabs.onActivated.addListener(wakeConnection);
+chrome.runtime.onInstalled.addListener(() => void refreshAccountCache());
+chrome.runtime.onStartup.addListener(() => void refreshAccountCache());
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "loading" || changeInfo.url) void invalidateScanForTab(tabId);
-  if (changeInfo.status === "complete" || changeInfo.url) wakeConnection();
 });
 
 const PANEL_TOKEN_PREFIX = "tryMyPostPanelToken:";
@@ -903,5 +885,3 @@ chrome.action?.onClicked.addListener((tab) => { void togglePanel(tab); });
 chrome.tabs.onRemoved?.addListener((tabId) => {
   void sessionStorage().remove(`${PANEL_TOKEN_PREFIX}${tabId}`);
 });
-
-connect();

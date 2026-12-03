@@ -1,11 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "TryMyPost Desktop Autofill",
+  "name": "TryMyPost Autofill",
   "version": "0.1.0",
-  "description": "Fills job application fields from your local TryMyPost candidate profile.",
+  "description": "Fills job application fields from your TryMyPost candidate profile.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAroV+x06kiaQ+o4dSg+GDKoKdRU0k+YQb+BXp54jrkRFY/uNoakbSKWeJ5cKa5pkrRKsJA7zzoKFxjKc32IRsdcJ5lROSIy4SlIFFYsslbaNO51njUfyWTU8fIQ/tD7HviUpniFPF5SBExaxJTT0sqckl8Nsnj7V7reEanhSO3rgJ4fFeZk7HUGfvgkRi4MDpM9ETzLbrZwUIBknJPtky+P7SRSbo3Gd4Avh45aqU/3khNDhOODpCqHOtSAHoXoJBUtYzdIQjE+gKfgBQOiZBYKep39fPqrZyL8sH2ODyBcz2X9FCgaH62jXYBInLKuhzu9u7fPlmYXBK7uVAVb7QQwIDAQAB",
-  "permissions": ["nativeMessaging", "storage", "tabs", "scripting"],
-  "host_permissions": ["http://*/*", "https://*/*"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "icons": {
     "16": "assets/icon-16.png",
     "32": "assets/icon-32.png",
@@ -19,10 +26,17 @@
     },
     "default_title": "Abrir TryMyPost Autofill"
   },
-  "web_accessible_resources": [{
-    "resources": ["popup.html"],
-    "matches": ["http://*/*", "https://*/*"]
-  }],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "popup.html"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ],
   "background": {
     "service_worker": "background.js"
   }

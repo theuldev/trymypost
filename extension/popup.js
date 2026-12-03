@@ -8,6 +8,15 @@ const elements = {
   themeIconSun: document.getElementById("theme-icon-sun"),
   themeIconMoon: document.getElementById("theme-icon-moon"),
   desktopConnection: document.getElementById("desktop-connection"),
+  signinCard: document.getElementById("signin-card"),
+  signinForm: document.getElementById("signin-form"),
+  apiBase: document.getElementById("api-base"),
+  signinEmail: document.getElementById("signin-email"),
+  signinPassword: document.getElementById("signin-password"),
+  signinError: document.getElementById("signin-error"),
+  signinSubmit: document.getElementById("signin-submit"),
+  signOut: document.getElementById("sign-out"),
+  accountEmail: document.getElementById("account-email"),
   tabTitle: document.getElementById("tab-title"),
   tabSite: document.getElementById("tab-site"),
   scanFields: document.getElementById("scan-fields"),
@@ -49,8 +58,8 @@ const errorLabels = {
   extension_reload_required: "Recarregue a extensão TryMyPost em chrome://extensions ou brave://extensions e tente novamente.",
   active_tab_unsupported: "Abra uma página HTTP ou HTTPS de candidatura no navegador.",
   application_link_missing_vacancy: "Esse link do Pandapé está sem o identificador da vaga. Volte ao anúncio e abra a candidatura pelo botão da vaga; o endereço deve incluir o código, como /ApplyCT/3898584.",
-  profile_unavailable: "Perfil indisponível. Abra o TryMyPost Desktop e escolha Atualizar perfil.",
-  resume_unavailable: "Não foi possível carregar o currículo. Confira o arquivo no perfil do desktop e atualize o perfil na extensão.",
+  profile_unavailable: "Perfil indisponível. Preencha seu perfil de candidato no TryMyPost e escolha Atualizar perfil.",
+  resume_unavailable: "Não foi possível carregar o currículo. Confira o arquivo no perfil do TryMyPost e atualize o perfil na extensão.",
   profile_cache_failed: "Não foi possível guardar o perfil nesta sessão. Tente atualizar novamente.",
   autofill_busy: "Já existe uma operação de preenchimento em andamento.",
   scan_required: "Identifique os campos antes de preencher.",
@@ -62,11 +71,14 @@ const errorLabels = {
   preview_expired: "A prévia expirou. Identifique os campos novamente.",
   page_fill_failed: "A página recusou o preenchimento. Confira os campos manualmente.",
   operation_failed: "A extensão não recebeu uma resposta válida. Recarregue-a e tente novamente.",
-  native_host_unavailable: "O navegador não encontrou o conector do TryMyPost. Abra o aplicativo desktop e recarregue a extensão.",
-  native_host_disconnected: "A conexão com o TryMyPost Desktop foi encerrada. Abra o aplicativo e atualize o perfil novamente.",
-  desktop_unavailable: "Abra o TryMyPost Desktop para sincronizar o perfil.",
-  suggestions_unavailable: "Não foi possível gerar sugestões. Confira o provedor de IA no desktop e tente novamente.",
-  provider_missing_credentials: "Configure a chave e o modelo de IA no TryMyPost Desktop.",
+  not_signed_in: "Entre na sua conta do TryMyPost para continuar.",
+  api_unreachable: "Não foi possível falar com o servidor do TryMyPost. Confira o endereço e a conexão.",
+  invalid_api_url: "Endereço do servidor inválido. Use https:// (ou http://localhost para testes).",
+  invalid_credentials: "E-mail ou senha incorretos.",
+  too_many_attempts: "Muitas tentativas. Aguarde alguns minutos.",
+  sign_in_failed: "Não foi possível entrar. Tente novamente.",
+  suggestions_unavailable: "Não foi possível gerar sugestões. Confira o provedor de IA nas configurações do TryMyPost e tente novamente.",
+  provider_missing_credentials: "Configure a chave e o modelo de IA nas configurações do TryMyPost.",
 };
 
 let snapshot = {
@@ -101,10 +113,7 @@ function send(type, payload = {}) {
           || normalized.includes("could not establish connection")
           || normalized.includes("message port closed before a response")
           ? "extension_reload_required"
-          : normalized.includes("specified native messaging host not found")
-            || normalized.includes("native messaging host not found")
-            ? "native_host_unavailable"
-            : "operation_failed";
+          : "operation_failed";
         resolve({ ok: false, error: code, diagnostic });
         return;
       }
@@ -174,9 +183,14 @@ function isSupportedTab(tab) {
 }
 
 function renderConnection(status = snapshot?.status) {
+  const signedOut = status?.connection === "signed_out";
   const connected = status?.connection === "connected";
-  elements.desktopConnection.textContent = connected ? "Desktop conectado" : "Desktop offline";
+  elements.desktopConnection.textContent = signedOut ? "Sem login" : connected ? "Servidor conectado" : "Servidor offline";
   elements.desktopConnection.dataset.state = connected ? "connected" : "disconnected";
+  document.querySelector(".panel").dataset.signedOut = String(signedOut);
+  elements.signinCard.hidden = !signedOut;
+  if (signedOut && !elements.apiBase.value) elements.apiBase.value = status?.account?.apiBase || "";
+  elements.accountEmail.textContent = status?.account?.email || "";
   if (typeof status?.profileAvailable === "boolean") snapshot.profile.available = status.profileAvailable;
   if (typeof status?.profileSyncedAt === "number" || status?.profileSyncedAt === null) {
     snapshot.profile.syncedAt = status.profileSyncedAt;
@@ -196,10 +210,10 @@ function renderProfile() {
     elements.profileDetail.textContent = `Sincronizado${time ? ` às ${time}` : ""} nesta sessão.`;
   } else if (profile.syncing || busyOperation === "profile") {
     elements.profileTitle.textContent = "Sincronizando perfil…";
-    elements.profileDetail.textContent = "Buscando os dados autorizados no TryMyPost Desktop.";
+    elements.profileDetail.textContent = "Buscando os dados da sua conta no TryMyPost.";
   } else {
     elements.profileTitle.textContent = "Perfil ainda não sincronizado";
-    elements.profileDetail.textContent = "Abra o TryMyPost Desktop nesta sessão do navegador e escolha Atualizar perfil.";
+    elements.profileDetail.textContent = "Escolha Atualizar perfil para carregar seus dados do TryMyPost.";
   }
 }
 
@@ -344,7 +358,7 @@ function renderCandidates() {
 
   const skipped = scan?.skipped || [];
   elements.scanNote.textContent = skipped.some((item) => item === "resume:profile_value_missing")
-    ? "Selecione o PDF ou DOCX em Currículo para anexar às candidaturas no perfil do desktop e atualize o perfil na extensão."
+    ? "Selecione o PDF ou DOCX em Currículo para anexar às candidaturas no perfil do TryMyPost e atualize o perfil na extensão."
     : "";
   renderSelectionControls();
 }
@@ -490,6 +504,33 @@ async function runOperation(operation, type, payload = {}) {
   }
   if (operation === "fill") elements.resultCard.scrollIntoView({ block: "start" });
 }
+
+elements.signinForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (elements.signinSubmit.disabled) return;
+  elements.signinSubmit.disabled = true;
+  elements.signinError.hidden = true;
+  const response = await send("TRYMYPOST_SIGN_IN", {
+    apiBase: elements.apiBase.value,
+    email: elements.signinEmail.value,
+    password: elements.signinPassword.value,
+  });
+  elements.signinSubmit.disabled = false;
+  if (response.ok) {
+    elements.signinPassword.value = "";
+    if (response.snapshot) snapshot = response.snapshot;
+    render();
+    return;
+  }
+  elements.signinError.textContent = errorLabel(response.error);
+  elements.signinError.hidden = false;
+});
+
+elements.signOut.addEventListener("click", async () => {
+  const response = await send("TRYMYPOST_SIGN_OUT");
+  if (response.snapshot) snapshot = response.snapshot;
+  render();
+});
 
 elements.refreshProfile.addEventListener("click", async () => {
   await runOperation("profile", "TRYMYPOST_REFRESH_PROFILE");

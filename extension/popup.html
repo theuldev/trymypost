@@ -23,20 +23,39 @@
         </button>
       </header>
 
-      <section class="profile-card" aria-live="polite">
+      <section id="signin-card" class="profile-card" hidden>
+        <form id="signin-form" class="signin-form" novalidate>
+          <p class="section-label">ENTRAR NO TRYMYPOST</p>
+          <label class="field">Servidor
+            <input id="api-base" name="api-base" type="url" autocomplete="url" spellcheck="false" placeholder="https://seu-servidor" />
+          </label>
+          <label class="field">E-mail
+            <input id="signin-email" name="email" type="email" autocomplete="username" required />
+          </label>
+          <label class="field">Senha
+            <input id="signin-password" name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <p id="signin-error" class="result-error" role="alert" hidden></p>
+          <button id="signin-submit" class="primary-button" type="submit">Entrar</button>
+        </form>
+      </section>
+
+      <section id="profile-card" class="profile-card" aria-live="polite">
         <div class="status-line">
           <span id="profile-dot" class="status-dot" aria-hidden="true"></span>
           <strong id="profile-title">Verificando perfil</strong>
         </div>
-        <p id="profile-detail" class="status-detail">Sincronizando com o TryMyPost Desktop.</p>
+        <p id="profile-detail" class="status-detail">Sincronizando com o TryMyPost.</p>
         <button id="refresh-profile" class="quiet-button" type="button">Atualizar perfil</button>
+        <p class="status-detail account-line"><span id="account-email"></span>
+          <button id="sign-out" class="text-button" type="button">Sair</button></p>
       </section>
 
       <div class="workspace">
         <section class="tab-card" aria-live="polite">
           <div class="tab-heading">
             <p class="section-label">PÁGINA ATIVA</p>
-            <span id="desktop-connection" class="connection-label">Desktop: verificando</span>
+            <span id="desktop-connection" class="connection-label">Servidor: verificando</span>
           </div>
           <p id="tab-title" class="tab-title">Aguardando o navegador</p>
           <p id="tab-site" class="tab-site"></p>

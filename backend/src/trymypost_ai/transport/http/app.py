@@ -112,8 +112,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
+    # The browser extension calls the API from its service worker with host
+    # permissions, which does not go through CORS, so it is deliberately not listed.
     allow_origins=settings.cors_origins,
-    allow_origin_regex=r"chrome-extension://.*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

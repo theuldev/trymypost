@@ -21,13 +21,13 @@ function background() {
       get: async (key: string) => ({ [key]: structuredClone(cache[key]) }),
       set: async (values: object) => Object.assign(cache, structuredClone(values)),
       remove: async (key: string) => { delete cache[key] },
-    } },
+    }, local: { get: async () => ({}), set: async () => {}, remove: async () => {} } },
     action: { onClicked: event, setTitle: vi.fn(), setBadgeText: vi.fn(), setBadgeBackgroundColor: vi.fn() },
     tabs: { query: async () => [{ id: 2, url: 'https://other.test/apply' }], get: async (id: number) => id === 1 ? ownTab : { id, url: 'https://other.test/apply' }, sendMessage: vi.fn(async () => ({ open: true })), onActivated: event, onUpdated: event, onRemoved: event },
     scripting: { executeScript: vi.fn(async () => []) },
   }
-  const run = new Function('chrome', 'navigator', source.slice(0, source.lastIndexOf('connect();')) + '\nreturn { togglePanel, handlePanelRequest };')
-  return { ...run(chrome, {}), cache, chrome }
+  const run = new Function('chrome', 'navigator', 'fetch', source + '\nreturn { togglePanel, handlePanelRequest };')
+  return { ...run(chrome, {}, vi.fn()), cache, chrome }
 }
 
 it('opens the floating panel in the clicked tab with a session launch token', async () => {
