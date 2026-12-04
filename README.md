@@ -52,8 +52,11 @@ para mudar caminhos e chaves.
   documentos no Chroma carregam o `user_id`. Há testes de isolamento entre
   contas em `backend/tests/test_tenancy.py` e `test_rag_tenancy.py`.
 - Chaves de API e tokens do Gmail ficam criptografados em disco (Fernet).
-- Limitações conhecidas: arquivos em `/media` são públicos para quem souber o
-  nome (UUID não adivinhável); limites de tentativa de login são por processo.
+- Currículos enviados ficam em `<dados>/private/`, fora do `/media`, e só são
+  lidos pela API autenticada; o `/media` recusa esses caminhos. Currículos de
+  versões anteriores são movidos para lá na inicialização.
+- Limitações conhecidas: imagens geradas em `/media` são públicas para quem souber
+  o nome (UUID não adivinhável); limites de tentativa de login são por processo.
 
 ## Build de produção (sem Docker)
 

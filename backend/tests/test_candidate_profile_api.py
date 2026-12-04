@@ -350,7 +350,7 @@ def test_profile_postal_code_and_resume_attachment(api_client, tmp_path, monkeyp
     assert api_client.get(f"{API}/candidate-profile").json()["resume"] == metadata
     replacement = api_client.post(f"{API}/candidate-profile/resume", files={"file": ("new.pdf", b"%PDF-1.4\nnew", "application/pdf")})
     assert replacement.status_code == 200
-    assert not (tmp_path / "media" / "candidate-resumes" / metadata["id"]).exists()
+    assert not (tmp_path / "private" / "candidate-resumes" / metadata["id"]).exists()
 
 def test_reuse_registered_resume_as_pdf_without_reupload(api_client, test_db_path, tmp_path, monkeypatch):
     import sqlite3, base64, io
