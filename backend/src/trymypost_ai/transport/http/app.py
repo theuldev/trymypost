@@ -4,7 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -140,7 +140,22 @@ from trymypost_ai.integrations.image.image_service import get_media_dir
 
 _media_dir = Path(get_media_dir())
 _media_dir.mkdir(parents=True, exist_ok=True)
-app.mount("/media", StaticFiles(directory=str(_media_dir)), name="media")
+
+
+class PublicMediaFiles(StaticFiles):
+    """Serves generated images. Anything that holds personal documents is refused,
+    even if an older version left such files inside the media directory."""
+
+    PRIVATE_PREFIXES = ("candidate-resumes", "private")
+
+    async def get_response(self, path: str, scope):
+        first = path.replace("\\", "/").lstrip("/").split("/", 1)[0].lower()
+        if first in self.PRIVATE_PREFIXES:
+            raise HTTPException(status_code=404)
+        return await super().get_response(path, scope)
+
+
+app.mount("/media", PublicMediaFiles(directory=str(_media_dir)), name="media")
 
 
 @app.get("/")

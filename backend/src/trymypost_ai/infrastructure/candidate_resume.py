@@ -14,6 +14,42 @@ from trymypost_ai.infrastructure.config import APP_DATA_DIR
 from trymypost_ai.infrastructure.file_import import MAX_DOCUMENT_BYTES
 
 
+def resume_directory() -> Path:
+    """Private storage for resumes. Deliberately NOT under the public ``/media`` mount."""
+    return APP_DATA_DIR / "private" / "candidate-resumes"
+
+
+def _legacy_resume_directory() -> Path:
+    return APP_DATA_DIR / "media" / "candidate-resumes"
+
+
+def move_legacy_resumes() -> int:
+    """Move resumes written by older versions out of the public media directory.
+
+    Only files named like a resume id (a UUID) are moved, an existing private file
+    is never overwritten, and running it again is harmless. Returns how many moved.
+    """
+    legacy = _legacy_resume_directory()
+    if not legacy.is_dir():
+        return 0
+    target = resume_directory()
+    moved = 0
+    for path in legacy.iterdir():
+        try:
+            identifier = str(UUID(path.name))
+        except ValueError:
+            continue
+        if not path.is_file() or identifier != path.name:
+            continue
+        destination = target / identifier
+        if destination.exists():
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        path.replace(destination)
+        moved += 1
+    return moved
+
+
 def resume_text(metadata: dict | None) -> str:
     """Extract evidence from the currently attached resume, without embeddings."""
     if not metadata:
@@ -21,7 +57,7 @@ def resume_text(metadata: dict | None) -> str:
     from trymypost_ai.infrastructure.file_import import extract_document_text
 
     identifier = str(UUID(metadata["id"]))
-    path = APP_DATA_DIR / "media" / "candidate-resumes" / identifier
+    path = resume_directory() / identifier
     with path.open("rb") as file:
         raw = file.read(MAX_DOCUMENT_BYTES + 1)
     return extract_document_text(metadata["filename"], raw).strip()
@@ -33,7 +69,7 @@ def registered_resume(title: str, content: str, document_id: str, original: dict
     if original:
         identifier = str(UUID(original["id"]))
         try:
-            raw = (APP_DATA_DIR / "media" / "candidate-resumes" / identifier).read_bytes()
+            raw = (resume_directory() / identifier).read_bytes()
         except OSError as exc:
             raise HTTPException(404, "O arquivo original do currículo está indisponível.") from exc
         metadata = store_resume(original["filename"], raw)
@@ -106,7 +142,7 @@ def store_resume(filename: str, raw: bytes) -> dict:
     if len(raw) > MAX_DOCUMENT_BYTES:
         raise HTTPException(413, "Arquivo excede o limite de 25 MiB.")
     identifier = str(uuid4())
-    directory = APP_DATA_DIR / "media" / "candidate-resumes"
+    directory = resume_directory()
     directory.mkdir(parents=True, exist_ok=True)
     temporary = directory / f"{identifier}.tmp"
     temporary.write_bytes(raw)
@@ -122,7 +158,7 @@ def resume_chunk(metadata: dict | None, resume_id: str, offset: int) -> dict:
         raise HTTPException(409, "O currículo mudou. Atualize o perfil na extensão.")
     try:
         identifier = str(UUID(resume_id))
-        with (APP_DATA_DIR / "media" / "candidate-resumes" / identifier).open("rb") as file:
+        with (resume_directory() / identifier).open("rb") as file:
             if offset < 0 or offset >= metadata["size"]:
                 raise HTTPException(416, "Posição inválida no currículo.")
             file.seek(offset)
@@ -139,7 +175,7 @@ def remove_resume(metadata: dict | None) -> None:
         return
     try:
         identifier = str(UUID(metadata["id"]))
-        (APP_DATA_DIR / "media" / "candidate-resumes" / identifier).unlink(missing_ok=True)
+        (resume_directory() / identifier).unlink(missing_ok=True)
     except (OSError, ValueError):
         # An in-flight file read can temporarily prevent cleanup on Windows.
         pass

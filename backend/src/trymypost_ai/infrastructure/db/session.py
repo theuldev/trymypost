@@ -379,5 +379,8 @@ async def init_db() -> None:
     Path(settings.media_dir).expanduser().mkdir(parents=True, exist_ok=True)
     Path(settings.vector_store_path).expanduser().mkdir(parents=True, exist_ok=True)
     APP_CACHE_DIR.expanduser().mkdir(parents=True, exist_ok=True)
+    from trymypost_ai.infrastructure.candidate_resume import move_legacy_resumes
+
+    move_legacy_resumes()
     async with engine.begin() as conn:
         await conn.run_sync(_run_alembic_upgrade)
