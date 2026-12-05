@@ -8,13 +8,13 @@ describe('appearance state', () => {
     const repository = { load: async () => defaultAppearance(), save: vi.fn(() => new Promise<void>(resolve => { commit = resolve })) }
     const store = createAppearanceStore(repository)
     await store.getState().initialize()
-    const pending = store.getState().save({ ...defaultAppearance(), background: 'none' })
-    expect(store.getState().record.background).toBe('default')
-    commit(); await pending
+    const pending = store.getState().save({ ...defaultAppearance(), background: 'default' })
     expect(store.getState().record.background).toBe('none')
+    commit(); await pending
+    expect(store.getState().record.background).toBe('default')
     repository.save.mockRejectedValueOnce(new Error('quota'))
     await expect(store.getState().save(defaultAppearance())).rejects.toThrow('quota')
-    expect(store.getState().record.background).toBe('none')
+    expect(store.getState().record.background).toBe('default')
     expect(store.getState().saving).toBe(false)
   })
   it('releases replaced URLs and leaves initialization usable after read failure', async () => {

@@ -16,14 +16,14 @@ describe('appearance persistence', () => {
     expect(saved.image?.name).toBe('local.png')
     expect(saved.image?.blob.size).toBe(5)
     expect(saved.adaptive).toBe(true)
-    await appearanceRepository.save({ ...defaultAppearance(), background: 'none' })
+    await appearanceRepository.save({ ...defaultAppearance(), background: 'default' })
     expect((await appearanceRepository.load()).image).toBeNull()
-    expect((await appearanceRepository.load()).background).toBe('none')
+    expect((await appearanceRepository.load()).background).toBe('default')
   })
   it('rejects invalid records rather than replacing the last saved appearance', async () => {
-    await appearanceRepository.save({ ...defaultAppearance(), background: 'none' })
+    await appearanceRepository.save({ ...defaultAppearance(), background: 'default' })
     await expect(appearanceRepository.save({ ...defaultAppearance(), background: 'custom' })).rejects.toThrow()
-    expect((await appearanceRepository.load()).background).toBe('none')
+    expect((await appearanceRepository.load()).background).toBe('default')
   })
   it('rejects storage failures so the UI can retain the previous appearance', async () => {
     vi.stubGlobal('indexedDB', undefined)
