@@ -14,7 +14,12 @@ def resolve_data_directory(environ: Optional[Mapping[str, str]] = None) -> Path:
     """Root for media, vectors and uploaded resumes. Mount a volume here in production."""
     values = environ if environ is not None else os.environ
     configured = values.get("TRYMYPOST_DATA_DIR")
-    return Path(configured) if configured else SERVICE_ROOT / ".data"
+    if not configured:
+        return SERVICE_ROOT / ".data"
+    path = Path(configured).expanduser()
+    # A relative path is anchored to the backend folder, never to whatever the
+    # current directory happens to be when the server is launched.
+    return path if path.is_absolute() else SERVICE_ROOT / path
 
 
 # `.env` is a development convenience; production passes real environment variables.
