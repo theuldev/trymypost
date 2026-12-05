@@ -55,74 +55,78 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-app p-4">
-      <form
-        onSubmit={submit}
-        className="w-full max-w-sm space-y-4 rounded-xl border border-surface-200 bg-white p-6 shadow-sm dark:border-border-subtle dark:bg-surface-900"
-        aria-labelledby="auth-title"
-      >
-        <header className="space-y-1">
-          <h1 id="auth-title" className="text-xl font-semibold text-surface-900 dark:text-ink-primary">
-            {t(registering ? 'auth.register.title' : 'auth.login.title')}
-          </h1>
-          <p className="text-sm text-surface-600 dark:text-ink-secondary">
-            {t(registering ? 'auth.register.subtitle' : 'auth.login.subtitle')}
-          </p>
-        </header>
-
-        {registering && (
-          <Input
-            label={t('auth.displayName')}
-            name="display_name"
-            autoComplete="name"
-            value={displayName}
-            onChange={setDisplayName}
-            maxLength={200}
-          />
-        )}
-        <Input
-          label={t('auth.email')}
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          value={email}
-          onChange={setEmail}
-        />
-        <Input
-          label={t('auth.password')}
-          name="password"
-          type="password"
-          autoComplete={registering ? 'new-password' : 'current-password'}
-          required
-          minLength={registering ? 8 : undefined}
-          maxLength={256}
-          hint={registering ? t('auth.passwordHint') : undefined}
-          value={password}
-          onChange={setPassword}
-        />
-
-        {error && (
-          <p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">
-            {error}
-          </p>
-        )}
-
-        <Button type="submit" fullWidth loading={busy} disabled={busy || !email || !password}>
-          {t(registering ? 'auth.register.submit' : 'auth.login.submit')}
-        </Button>
-
-        <button
-          type="button"
-          className="w-full text-center text-sm text-primary-600 hover:underline"
-          onClick={() => {
-            setMode(registering ? 'login' : 'register')
-            setError(null)
-          }}
+    <main className="app-shell flex min-h-screen w-full p-3 sm:p-4">
+      {/* Same rounded, wallpapered panel the workspace uses, so sign-in follows the chosen theme. */}
+      <div className="desktop-workspace-panel app-route-wrapper flex min-h-[calc(100vh-1.5rem)] w-full flex-1 items-center justify-center overflow-hidden p-4 sm:min-h-[calc(100vh-2rem)]">
+        <form
+          onSubmit={submit}
+          className="w-full max-w-sm space-y-4 rounded-2xl border border-surface-200 bg-white/95 p-6 shadow-lg backdrop-blur dark:border-border-subtle dark:bg-route/90"
+          aria-labelledby="auth-title"
         >
-          {t(registering ? 'auth.switch.toLogin' : 'auth.switch.toRegister')}
-        </button>
-      </form>
+          <header className="space-y-1">
+            <p className="chrome-wordmark !w-auto !pl-0" aria-hidden="true">TryMyPost</p>
+            <h1 id="auth-title" className="text-xl font-semibold text-surface-900 dark:text-ink-primary">
+              {t(registering ? 'auth.register.title' : 'auth.login.title')}
+            </h1>
+            <p className="text-sm text-surface-600 dark:text-ink-secondary">
+              {t(registering ? 'auth.register.subtitle' : 'auth.login.subtitle')}
+            </p>
+          </header>
+
+          {registering && (
+            <Input
+              label={t('auth.displayName')}
+              name="display_name"
+              autoComplete="name"
+              value={displayName}
+              onChange={setDisplayName}
+              maxLength={200}
+            />
+          )}
+          <Input
+            label={t('auth.email')}
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={setEmail}
+          />
+          <Input
+            label={t('auth.password')}
+            name="password"
+            type="password"
+            autoComplete={registering ? 'new-password' : 'current-password'}
+            required
+            minLength={registering ? 8 : undefined}
+            maxLength={256}
+            hint={registering ? t('auth.passwordHint') : undefined}
+            value={password}
+            onChange={setPassword}
+          />
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">
+              {error}
+            </p>
+          )}
+
+          <Button type="submit" fullWidth loading={busy} disabled={busy || !email || !password}>
+            {t(registering ? 'auth.register.submit' : 'auth.login.submit')}
+          </Button>
+
+          <button
+            type="button"
+            className="w-full text-center text-sm text-primary-600 hover:underline"
+            onClick={() => {
+              setMode(registering ? 'login' : 'register')
+              setError(null)
+            }}
+          >
+            {t(registering ? 'auth.switch.toLogin' : 'auth.switch.toRegister')}
+          </button>
+        </form>
+      </div>
     </main>
   )
 }

@@ -57,4 +57,6 @@ Thumbs.db
 coverage/
 .nyc_output/
 # Backend runtime data
-backend/.data/
+# Runtime data (SQLite, jwt_secret, secrets, uploads) in any folder it may be created in
+.data/
+

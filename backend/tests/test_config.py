@@ -9,6 +9,17 @@ def test_resolve_data_directory_uses_override(tmp_path: Path) -> None:
     assert resolve_data_directory({"TRYMYPOST_DATA_DIR": str(configured)}) == configured
 
 
+def test_a_relative_data_directory_is_anchored_to_the_backend_folder_not_the_cwd(monkeypatch, tmp_path) -> None:
+    from trymypost_ai.infrastructure.config import SERVICE_ROOT
+
+    monkeypatch.chdir(tmp_path)
+
+    resolved = resolve_data_directory({"TRYMYPOST_DATA_DIR": "./backend/.data"})
+
+    assert resolved == SERVICE_ROOT / "backend" / ".data"
+    assert tmp_path not in resolved.parents
+
+
 def test_resolve_data_directory_defaults_inside_the_service_root() -> None:
     resolved = resolve_data_directory({})
 
