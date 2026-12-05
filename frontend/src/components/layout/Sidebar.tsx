@@ -195,7 +195,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
             aria-label={t('sidebar.settings')}
           >
             <Settings className="sidebar-nav-icon" aria-hidden="true" />
-            {(isOpen || isDrawer) && <><span className="truncate">{t('sidebar.settings')}</span><span className="workspace-edition ml-auto">Desktop</span></>}
+            {(isOpen || isDrawer) && <><span className="truncate">{t('sidebar.settings')}</span></>}
           </NavLink>
         </Tooltip>
       </nav>

@@ -87,3 +87,8 @@ it('keeps code image export available without a standalone post editor entry', (
   expect(screen.getByRole('link', { name: 'Exportar código como imagem' })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Editor de Posts' })).not.toBeInTheDocument()
 })
+
+it('does not label the web app as a desktop edition', () => {
+  render(<MemoryRouter><Sidebar variant="desktop" isOpen onClose={() => undefined} /></MemoryRouter>)
+  expect(screen.queryByText('Desktop')).not.toBeInTheDocument()
+})
