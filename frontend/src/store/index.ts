@@ -83,6 +83,14 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'ui-store',
+      // v0 was written by the original web app (light by default) on this same
+      // origin, and by early builds. Start from the current dark default once so a
+      // stale light-mode flag does not give the new workspace an outdated look.
+      version: 1,
+      migrate: (persisted, version) => {
+        const state = (persisted ?? {}) as Partial<UIState>
+        return (version < 1 ? { ...state, darkMode: true } : state) as UIState
+      },
       partialize: (state) => ({ darkMode: state.darkMode, sidebarOpen: state.sidebarOpen, appLanguage: state.appLanguage, appMode: state.appMode }),
     }
   )

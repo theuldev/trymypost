@@ -54,8 +54,8 @@
     --color-text: var(--text-primary);
     --color-muted: var(--text-secondary);
     --color-divider: var(--border-color);
-    --color-accent: 200 45 45;
-    --color-action: 200 45 45;
+    --color-accent: 94 106 210;
+    --color-action: 94 106 210;
     --text-on-action: 255 255 255;
 
     --surface-50: var(--color-canvas);
@@ -70,17 +70,17 @@
     --surface-900: var(--color-text);
     --surface-950: 235 241 248;
 
-    --primary-50: 255 245 245;
-    --primary-100: 255 230 230;
-    --primary-200: 255 203 203;
-    --primary-300: 245 170 170;
-    --primary-400: 238 128 128;
-    --primary-500: 220 74 74;
+    --primary-50: 239 240 253;
+    --primary-100: 221 224 250;
+    --primary-200: 187 193 240;
+    --primary-300: 149 158 228;
+    --primary-400: 112 124 219;
+    --primary-500: 94 106 210;
     --primary-600: var(--color-action);
-    --primary-700: 185 28 28;
-    --primary-800: 153 27 27;
-    --primary-900: 127 29 29;
-    --primary-950: 69 10 10;
+    --primary-700: 78 89 184;
+    --primary-800: 62 71 158;
+    --primary-900: 46 53 132;
+    --primary-950: 28 33 94;
 
     --shadow-sm: 0 1px 2px rgb(29 34 40 / 0.04);
     --shadow-md: 0 4px 12px rgb(29 34 40 / 0.08);
@@ -91,33 +91,33 @@
   .dark {
     color-scheme: dark;
 
-    --app-background: 16 15 15;
-    --sidebar-background: 16 15 15;
-    --route-background: 25 23 23;
-    --route-border: 59 43 43;
-    --surface-elevated: 34 29 29;
-    --surface-hover: 41 33 33;
-    --surface-selected: 48 33 33;
-    --surface-pressed: 64 39 39;
-    --border-color: 55 42 42;
-    --border-hover: 82 58 58;
-    --text-primary: 244 239 239;
-    --text-secondary: 187 174 174;
-    --text-muted: 169 154 154;
-    --text-disabled: 124 108 108;
+    --app-background: 8 8 9;
+    --sidebar-background: 9 9 11;
+    --route-background: 18 18 19;
+    --route-border: 36 36 39;
+    --surface-elevated: 28 28 30;
+    --surface-hover: 28 28 31;
+    --surface-selected: 37 37 40;
+    --surface-pressed: 48 48 52;
+    --border-color: 37 37 39;
+    --border-hover: 53 53 57;
+    --text-primary: 241 241 242;
+    --text-secondary: 146 146 149;
+    --text-muted: 138 138 143;
+    --text-disabled: 96 96 101;
 
     --color-canvas: var(--app-background);
     --color-surface: var(--route-background);
     --color-text: var(--text-primary);
     --color-muted: var(--text-secondary);
     --color-divider: var(--border-color);
-    --color-accent: 239 83 83;
-    --color-action: 239 83 83;
-    --text-on-action: 39 13 13;
+    --color-accent: 94 106 210;
+    --color-action: 94 106 210;
+    --text-on-action: 255 255 255;
 
     --surface-50: var(--color-text);
-    --surface-100: 235 229 229;
-    --surface-200: 219 209 209;
+    --surface-100: 228 228 231;
+    --surface-200: 212 212 216;
     --surface-300: var(--text-secondary);
     --surface-400: var(--text-secondary);
     --surface-500: var(--text-muted);
@@ -127,17 +127,17 @@
     --surface-900: var(--route-background);
     --surface-950: var(--app-background);
 
-    --primary-50: 255 244 244;
-    --primary-100: 255 226 226;
-    --primary-200: 255 202 202;
-    --primary-300: 255 173 173;
-    --primary-400: 255 139 139;
-    --primary-500: 239 83 83;
+    --primary-50: 239 240 253;
+    --primary-100: 221 224 250;
+    --primary-200: 187 193 240;
+    --primary-300: 149 158 228;
+    --primary-400: 112 124 219;
+    --primary-500: 94 106 210;
     --primary-600: var(--color-action);
-    --primary-700: 245 101 101;
-    --primary-800: 228 76 76;
-    --primary-900: 128 33 33;
-    --primary-950: 57 20 20;
+    --primary-700: 78 89 184;
+    --primary-800: 62 71 158;
+    --primary-900: 46 53 132;
+    --primary-950: 28 33 94;
 
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.16);
     --shadow-md: 0 4px 12px rgb(0 0 0 / 0.24);

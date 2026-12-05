@@ -25,4 +25,5 @@
 [data-adaptive="true"] :is(.app-shell, [role="dialog"]) :is(.ring-offset-white, .focus-visible\:ring-offset-white) { --tw-ring-offset-color: rgb(var(--route-background)); }
 [data-adaptive="true"] :is(.app-shell, [role="dialog"]) :is(.bg-primary-500, .bg-primary-600, .bg-primary-700, .bg-primary-800) { color: rgb(var(--text-on-action)); }
 [data-background="none"] .desktop-workspace-panel::before { background-image: none; }
+[data-background="none"] .desktop-workspace-panel { background: rgb(var(--route-background)); }
 @media (max-width: 480px) { .appearance-preview-sidebar { width: 40px; padding: 16px 8px; } .appearance-preview-canvas { padding: 18px 12px; } }

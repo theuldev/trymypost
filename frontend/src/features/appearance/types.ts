@@ -15,5 +15,5 @@ export interface AppearanceRecord {
   image: PreparedBackground | null
 }
 export function defaultAppearance(): AppearanceRecord {
-  return { version: 1, algorithmVersion: 1, background: 'default', adaptive: false, image: null }
+  return { version: 1, algorithmVersion: 1, background: 'none', adaptive: false, image: null }
 }

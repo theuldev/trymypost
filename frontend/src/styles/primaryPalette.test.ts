@@ -52,9 +52,9 @@ describe('primary action palette', () => {
     }
   })
 
-  it('uses the requested red accent and keeps secondary text readable on floating dark surfaces', () => {
+  it('uses the Linear indigo accent and keeps secondary text readable on floating dark surfaces', () => {
     const tokens = getThemeTokens('.dark')
-    expect(resolveToken('--color-accent', tokens)).toBe('239 83 83')
+    expect(resolveToken('--color-accent', tokens)).toBe('94 106 210')
     for (const foreground of ['--text-primary', '--text-secondary', '--text-muted']) {
       for (const background of ['--sidebar-background', '--route-background', '--surface-elevated']) {
         expect(contrast(resolveToken(foreground, tokens), resolveToken(background, tokens))).toBeGreaterThanOrEqual(4.5)
