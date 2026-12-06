@@ -6,7 +6,7 @@ import { postThumbnailPath } from '../drive'
 import type { OrganizerPost } from '../types'
 
 export interface PostThumbnailProps {
-  post: Pick<OrganizerPost, 'id' | 'has_thumbnail'>
+  post: Pick<OrganizerPost, 'id' | 'has_thumbnail'> & Partial<Pick<OrganizerPost, 'thumbnail_version'>>
   /** `sm` is the 28px square of a list row, `lg` the preview in the editor. */
   size?: 'sm' | 'lg'
   className?: string
@@ -47,7 +47,7 @@ function useNearViewport() {
 export function PostThumbnail({ post, size = 'sm', className }: PostThumbnailProps) {
   const { ref, near } = useNearViewport()
   // `resolveMediaUrl` serves static media outside the API prefix, so the API path is given in full.
-  const media = useAuthenticatedMedia(post.has_thumbnail && near ? postThumbnailPath(post.id) : null)
+  const media = useAuthenticatedMedia(post.has_thumbnail && near ? postThumbnailPath(post.id, post.thumbnail_version) : null)
   const large = size === 'lg'
 
   return (

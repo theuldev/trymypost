@@ -113,8 +113,35 @@ export function useOrganizerMutation<TVariables, TData>(
   })
 }
 
+/**
+ * Creates a post and, when a cover was chosen, uploads it right after. A failed upload does not undo the post: it
+ * is created, the person is told the cover is missing, and can add it from the editor.
+ */
 export function useCreatePost() {
-  return useOrganizerMutation((input: CreatePostInput) => organizerApi.createPost(input), 'organizer.toast.created')
+  const addToast = useUIStore((state) => state.addToast)
+  const errorMessage = useOrganizerErrorMessage()
+  const { t } = useTranslation()
+  return useOrganizerMutation(async ({ input, cover }: { input: CreatePostInput; cover?: File | null }) => {
+    const post = await organizerApi.createPost(input)
+    if (!cover) return post
+    try {
+      return await organizerApi.setCover(post.id, cover)
+    } catch (error) {
+      addToast({ type: 'error', message: `${t('organizer.cover.createdWithoutCover')} ${errorMessage(error)}` })
+      return post
+    }
+  }, 'organizer.toast.created')
+}
+
+export function useSetCover() {
+  return useOrganizerMutation(
+    ({ id, file }: { id: string; file: File }) => organizerApi.setCover(id, file),
+    'organizer.cover.saved',
+  )
+}
+
+export function useRemoveCover() {
+  return useOrganizerMutation((id: string) => organizerApi.removeCover(id), 'organizer.cover.removed')
 }
 
 export function useUpdatePost() {

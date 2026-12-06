@@ -38,6 +38,8 @@ class ContentPost(UserOwned, Base):
     width = Column(Integer, nullable=True)
     height = Column(Integer, nullable=True)
     thumb_cached_at = Column(DateTime(timezone=True), nullable=True)
+    # Migration 0011: when the person last set a cover picture (the file lives under the data directory).
+    cover_set_at = Column(DateTime(timezone=True), nullable=True)
     scheduled_at = Column(DateTime(timezone=True), nullable=True)
     posted_at = Column(DateTime(timezone=True), nullable=True)
     sync_state = Column(String(20), nullable=False, server_default="ok")

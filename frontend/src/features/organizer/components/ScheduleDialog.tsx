@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Button, Input, Modal } from '@/components/ui'
+import { Button, DateTimePicker, Modal } from '@/components/ui'
 import { useTranslation } from '../i18nRuntime'
 import { useReschedulePost } from '../calendarHooks'
 import { postStart, toDatetimeLocal } from '../calendarUtils'
@@ -66,14 +66,12 @@ function ScheduleDialogBody({ post, onClose }: { post: OrganizerPost; onClose: (
       )}
     >
       <form id={formId} onSubmit={submit}>
-        <Input
-          type="datetime-local"
+        <DateTimePicker
           label={t('organizer.cal.schedule.dateLabel')}
           hint={t('organizer.cal.schedule.hint')}
           value={value}
           onChange={setValue}
           data-autofocus="true"
-          required
         />
       </form>
     </Modal>

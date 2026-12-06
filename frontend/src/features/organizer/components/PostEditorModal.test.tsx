@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { pickDateTime } from '@/components/ui/dateTimePickerTestUtils'
 import { useUIStore } from '@/store'
 import { makeChannel, makePost } from '../postFixtures'
 import { toLocalInputValue } from '../postUtils'
@@ -248,7 +249,7 @@ describe('PostEditorModal', () => {
 
     const schedule = screen.getByRole('button', { name: 'Agendar' })
     expect(schedule).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Data e hora'), { target: { value: '2026-12-01T21:00' } })
+    pickDateTime(screen.getByRole('button', { name: 'Data e hora' }), '2026-12-01T21:00')
     fireEvent.click(schedule)
 
     await waitFor(() => expect(api.changeStatus).toHaveBeenCalledTimes(1))
@@ -265,7 +266,7 @@ describe('PostEditorModal', () => {
     renderEditor(makePost({ status: 'scheduled', scheduled_at: scheduledAt }))
     await loaded()
 
-    expect(screen.getByLabelText('Data e hora')).toHaveValue(toLocalInputValue(scheduledAt))
+    expect(screen.getByRole('button', { name: 'Data e hora' })).toHaveTextContent(toLocalInputValue(scheduledAt).slice(11))
     fireEvent.click(screen.getByRole('button', { name: 'Limpar agendamento' }))
     await waitFor(() => expect(api.updatePost).toHaveBeenCalledWith('post-1', { scheduled_at: null }))
   })

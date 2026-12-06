@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDataTransfer } from '@/components/calendar/testUtils'
+import { pickDateTime } from '@/components/ui/dateTimePickerTestUtils'
 import { useUIStore } from '@/store'
 import {
   freezeNow,
@@ -419,9 +420,9 @@ describe('rescheduling without dragging', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reschedule… video-one.mp4' }))
     const dialog = await screen.findByRole('dialog', { name: 'Reschedule post' })
-    const input = within(dialog).getByLabelText('Date and time')
-    expect(input).toHaveValue('2026-12-03T18:30')
-    fireEvent.change(input, { target: { value: '2026-12-09T18:30' } })
+    const picker = within(dialog).getByRole('button', { name: /Date and time/ })
+    expect(picker).toHaveTextContent('Dec 3, 2026 · 6:30 PM')
+    pickDateTime(picker, '2026-12-09T18:30')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }))
 
     await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(2))
@@ -436,7 +437,7 @@ describe('rescheduling without dragging', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reschedule… video-one.mp4' }))
     const dialog = await screen.findByRole('dialog', { name: 'Reschedule post' })
-    fireEvent.change(within(dialog).getByLabelText('Date and time'), { target: { value: '2026-12-09T18:30' } })
+    pickDateTime(within(dialog).getByRole('button', { name: /Date and time/ }), '2026-12-09T18:30')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }))
 
     await waitFor(() => expect(api.saveChannel).toHaveBeenCalledWith('p1', 'tiktok', { scheduled_at: null }))
@@ -450,7 +451,7 @@ describe('rescheduling without dragging', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Schedule… fresh-short.mp4' }))
     const dialog = await screen.findByRole('dialog', { name: 'Schedule post' })
-    fireEvent.change(within(dialog).getByLabelText('Date and time'), { target: { value: '2026-12-20T10:00' } })
+    pickDateTime(within(dialog).getByRole('button', { name: /Date and time/ }), '2026-12-20T10:00')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }))
 
     await waitFor(() =>
@@ -464,7 +465,7 @@ describe('rescheduling without dragging', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reschedule… video-one.mp4' }))
     const dialog = await screen.findByRole('dialog', { name: 'Reschedule post' })
-    fireEvent.change(within(dialog).getByLabelText('Date and time'), { target: { value: '2026-12-09T18:30' } })
+    pickDateTime(within(dialog).getByRole('button', { name: /Date and time/ }), '2026-12-09T18:30')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }))
 
     await waitFor(() => expect(lastToast()?.type).toBe('error'))
@@ -476,7 +477,7 @@ describe('rescheduling without dragging', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reschedule… video-one.mp4' }))
     const dialog = await screen.findByRole('dialog', { name: 'Reschedule post' })
-    fireEvent.change(within(dialog).getByLabelText('Date and time'), { target: { value: '' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Clear' }))
     expect(within(dialog).getByRole('button', { name: 'Schedule' })).toBeDisabled()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))

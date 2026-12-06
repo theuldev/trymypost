@@ -193,6 +193,10 @@ class PostOut(BaseModel):
     width: int | None
     height: int | None
     has_thumbnail: bool
+    # A picture the person uploaded for the post (it is also what `has_thumbnail` then serves).
+    has_cover: bool
+    # Changes whenever the picture shown for the post does: ask for the thumbnail with it so a copy is never stale.
+    thumbnail_version: str | None
     scheduled_at: str | None
     posted_at: str | None
     sync_state: SyncState

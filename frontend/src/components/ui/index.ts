@@ -32,6 +32,9 @@ export type { SliderProps } from './Slider'
 export { DatePicker } from './DatePicker'
 export type { DateRangePickerProps } from './DatePicker'
 
+export { DateTimePicker } from './DateTimePicker'
+export type { DateTimePickerProps } from './DateTimePicker'
+
 export { SegmentedControl } from './SegmentedControl'
 export type { SegmentedControlProps, SegmentedOption } from './SegmentedControl'
 
