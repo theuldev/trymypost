@@ -32,6 +32,7 @@ from trymypost_ai.infrastructure.db.models.email_generation import EmailGenerati
 from trymypost_ai.transport.http.auth_dependencies import require_user
 from trymypost_ai.transport.http.auth_routes import account_router, public_router
 from trymypost_ai.transport.http.gmail_oauth_routes import public_router as gmail_callback_router
+from trymypost_ai.transport.http.organizer_routes import router as organizer_router
 from trymypost_ai.transport.http.routes import router as api_router
 from trymypost_ai.transport.http.business_routes import router as business_router
 from trymypost_ai.transport.http.resume_analysis_routes import router as resume_analysis_router
@@ -135,6 +136,7 @@ _protected = [Depends(require_user)]
 app.include_router(api_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(business_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(resume_analysis_router, prefix=settings.api_prefix, dependencies=_protected)
+app.include_router(organizer_router, prefix=settings.api_prefix, dependencies=_protected)
 
 from trymypost_ai.integrations.image.image_service import get_media_dir
 

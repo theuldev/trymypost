@@ -112,3 +112,20 @@ equivalent — filling starts from the panel only.
 
 `P2d-1 → P3 → P2d-2/3 → P4 → P5` (all done). P3 starts before the rest of P2d because per-user secrets depend on
 the `user_id` model.
+
+## P6 — Post organizer ("Organizador de Posts", Modo Empresa)
+
+The desktop app had a post organizer that was lost with its working tree (recovered from session transcripts, see
+the desktop repository). It is ported to the web in stages; each stage has its own tests and PR.
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| S1 | Core backend: posts, per-platform channels (title / description / hashtags), fixed posting slots, calendar occurrences, auto-schedule (preview + apply), assisted manual posting (status changes), settings. Migration `0009_post_organizer` (all 9 organizer tables, already with the AI and YouTube columns). Every table is account-owned (`UserOwned`); singleton rows (settings, Drive state) are one per account. | **done** — `test_organizer_rules/slots/api` (211 tests, 1 skipped) and `test_organizer_tenancy` (23 tests: auth required on every route, posts/slots/settings/scheduling isolated between accounts, same Drive file allowed in two accounts) |
+| S2 | Google Drive: web OAuth (redirect + PKCE + state, per-user credentials via `EncryptedFileCredentialStore`), folder mapping, per-user sync loop, moves on "posted", thumbnails | pending (`integrations/drive.py` client is already in the tree) |
+| S3 | AI captions per platform (per-user queue) | pending |
+| S4 | YouTube publishing | pending |
+| S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | pending |
+
+Notes for S2+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
+work (`use_user`), like the task runner. The `youtube` block of a post is a "not connected" placeholder until S4, and
+`GET /organizer/posts/{id}/thumbnail` does not exist until S2.
