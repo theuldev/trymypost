@@ -30,6 +30,7 @@ PROMPT_FILES = {
     "job_compatibility": "job_compatibility.yaml",
     "job_question_answerer": "job_question_answerer.yaml",
     "job_salary": "job_salary.yaml",
+    "organizer_captions": "organizer_captions.yaml",
 }
 
 PROMPT_TEMPLATES: Dict[str, Dict[str, Any]] = {}

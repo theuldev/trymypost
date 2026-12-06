@@ -53,6 +53,9 @@ para mudar caminhos e chaves.
   documentos no Chroma carregam o `user_id`. Há testes de isolamento entre
   contas em `backend/tests/test_tenancy.py` e `test_rag_tenancy.py`.
 - Chaves de API e tokens do Gmail e do Google Drive ficam criptografados em disco (Fernet).
+- Legendas por IA: cada conta usa a sua chave e o seu provedor; um vídeo por vez no servidor
+  inteiro (as contas se revezam). Provedores que não leem vídeo transcrevem a fala com
+  `faster-whisper`, que é opcional: `uv pip install faster-whisper` (sem ele, só o Google funciona).
 - Organizador de posts: cada conta tem o seu login do Drive, o seu motor de sincronização
   (que só abre sessões de banco como a própria conta), o seu cache de miniaturas e o seu laço;
   testes em `backend/tests/test_organizer_tenancy.py` e `test_drive_tenancy.py`.

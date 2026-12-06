@@ -21,6 +21,7 @@ from trymypost_ai.application.services.job_application_pipeline_service import (
 )
 from trymypost_ai.application.posts.worker import run_generation_pipeline
 from trymypost_ai.application.tasks.local_task_queue import TaskLimitExceeded
+from trymypost_ai.application.organizer.captions import get_caption_runtime, shutdown_caption_runtime
 from trymypost_ai.application.organizer.drive_engine import get_drive_runtime, shutdown_drive_runtime
 from trymypost_ai.application.tasks.local_task_runner import LocalTaskRunner
 from trymypost_ai.infrastructure.config import get_settings
@@ -90,6 +91,7 @@ async def lifespan(app: FastAPI):
         runner_started = True
         app.state.task_runner = task_runner
         await get_drive_runtime().start_loops()  # one Drive loop per account that is connected
+        await get_caption_runtime().start_loops()  # and its caption worker
         yield
     finally:
         cleanup = getattr(app.state, "business_cleanup", None)
@@ -107,9 +109,12 @@ async def lifespan(app: FastAPI):
                 await gmail_oauth_manager.close()
             finally:
                 try:
-                    await shutdown_drive_runtime()
+                    await shutdown_caption_runtime()  # before the Drive engines it reads videos from
                 finally:
-                    await engine.dispose()
+                    try:
+                        await shutdown_drive_runtime()
+                    finally:
+                        await engine.dispose()
 
 
 app = FastAPI(
