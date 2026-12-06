@@ -1,42 +1,107 @@
 """The four mapped Drive folders and the questions the sync and move code ask about them.
 
 Pure functions over the ``folders`` JSON stored in ``organizer_settings``
-(``{"short_unposted": {"id": ..., "name": ...}, ...}``). A file's *format* is decided only
+(``{"short_unposted": {"id": ..., "name": ...}, ...}``), plus one walk up the folder tree
+(``posted_root_above``) through a lookup the caller passes in. A file's *format* is decided only
 by which pair of folders it sits in, and nothing in the organizer ever moves a file outside
 the two folders of its own format.
 
-A posted video is filed into a dated sub-folder of the "posted" folder (``posted_folder_name``).
-That sub-folder still counts as "posted": ``Placement.root_id`` names the mapped folder it
-belongs to, while ``folder_id`` stays the file's real parent.
+A posted video is filed under the "posted" folder in ``dd_mm_yyyy/HH_MM/<video name>/`` of the
+moment it was scheduled for (``posted_folder_path``). Anything one to ``POSTED_DEPTH`` levels under
+the "posted" folder still counts as "posted" (the older ``dd-mm-yyyy HH-mm`` folders, one level
+down, included): ``Placement.root_id`` names the mapped folder it belongs to, while ``folder_id``
+stays the file's real parent.
 """
 from __future__ import annotations
 
+import re
+import unicodedata
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Iterable, Mapping
+from pathlib import PurePosixPath
+from typing import Any, Iterable, Mapping, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from trymypost_ai.application.organizer import rules
 
 KINDS: tuple[str, ...] = ("unposted", "posted")
 
-# Used to write the dated folder's name when the account has no posting slot to take a zone from.
+# Used to write the dated folders' names when the account has no posting slot to take a zone from.
 DEFAULT_TIMEZONE = "America/Sao_Paulo"
 
+# How far under a "posted" folder a video may sit and still count as posted: date, time and video
+# folders. The older single ``dd-mm-yyyy HH-mm`` folder is one level down, so it is covered too.
+POSTED_DEPTH = 3
 
-def posted_folder_name(moment: datetime, timezone_name: str | None = None) -> str:
-    """``dd-mm-yyyy HH-mm`` of the posting moment, in the account's time zone.
+VIDEO_FOLDER_FALLBACK = "video"
+_VIDEO_FOLDER_MAX = 100
+# What the Drive client accepts in a folder name: ASCII letters and digits first, then also spaces,
+# dashes and underscores (anything else could alter its search query).
+_NOT_ALLOWED = re.compile(r"[^0-9A-Za-z _-]+")
 
-    Dashes instead of slashes and colons: they are awkward in a folder name (and are not
-    accepted by the Drive client's name check).
-    """
+
+def _local(moment: datetime, timezone_name: str | None) -> datetime:
     try:
         zone = ZoneInfo(timezone_name or DEFAULT_TIMEZONE)
     except (ZoneInfoNotFoundError, ValueError):
         zone = ZoneInfo(DEFAULT_TIMEZONE)
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(zone).strftime("%d-%m-%Y %H-%M")
+    return moment.astimezone(zone)
+
+
+def video_folder_name(file_name: str | None) -> str:
+    """The name of the folder a posted video is filed into: its file name without the extension.
+
+    Accents are dropped (``Introdução`` -> ``Introducao``) and anything else the Drive client does not
+    accept in a folder name becomes a space, so the name is always one it can create.
+    """
+    stem = PurePosixPath((file_name or "").replace("\\", "/")).stem if file_name else ""
+    ascii_only = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode("ascii")
+    cleaned = " ".join(_NOT_ALLOWED.sub(" ", ascii_only).split())
+    cleaned = cleaned.lstrip(" _-")[:_VIDEO_FOLDER_MAX].rstrip()
+    return cleaned or VIDEO_FOLDER_FALLBACK
+
+
+def posted_folder_path(moment: datetime, timezone_name: str | None, file_name: str | None) -> tuple[str, str, str]:
+    """``(dd_mm_yyyy, HH_MM, video name)``: the folders a posted video is filed into, outermost first.
+
+    ``moment`` is when the post was scheduled for (or posted, when it had no schedule), written in the
+    account's time zone. Underscores instead of slashes and colons, which a folder name cannot hold.
+    """
+    local = _local(moment, timezone_name)
+    return local.strftime("%d_%m_%Y"), local.strftime("%H_%M"), video_folder_name(file_name)
+
+
+class _Folder(Protocol):
+    parents: tuple[str, ...] | list[str]
+    trashed: bool
+
+
+async def posted_root_above(
+    folder_id: str,
+    roots: Collection[str],
+    lookup: Callable[[str], Awaitable[_Folder | None]],
+) -> str | None:
+    """The "posted" folder (one of ``roots``) that ``folder_id`` sits under, else ``None``.
+
+    ``folder_id`` is a file's parent: it may be one to ``POSTED_DEPTH`` levels under the root, and every
+    folder on the way must have exactly one parent. ``lookup`` returns a folder (``None`` when it cannot
+    be seen, or is not a folder); a trashed folder on the way means the file is not ours.
+    """
+    current = folder_id
+    for _ in range(POSTED_DEPTH):
+        folder = await lookup(current)
+        if folder is None or folder.trashed:
+            return None
+        root = next((parent for parent in folder.parents if parent in roots), None)
+        if root is not None:
+            return root
+        if len(folder.parents) != 1:
+            return None
+        current = folder.parents[0]
+    return None
 
 
 def folder_key(post_format: str, kind: str) -> str:
@@ -73,7 +138,7 @@ class Placement:
     """Where a file sits among the mapped folders.
 
     ``folder_id`` is the file's real parent; ``root_id`` is the mapped folder it belongs to when
-    that is a dated sub-folder of the "posted" folder (``None``: the parent is the mapped folder).
+    that parent is a folder under the "posted" folder (``None``: the parent is the mapped folder).
     """
 
     format: str
@@ -110,7 +175,7 @@ class FolderMap:
         return {pair.posted: post_format for post_format, pair in self.pairs.items()}
 
     def in_posted_folder(self, root_id: str, folder_id: str) -> Placement | None:
-        """The placement of a file whose parent ``folder_id`` is a sub-folder of ``root_id``."""
+        """The placement of a file whose parent ``folder_id`` sits under ``root_id``."""
         post_format = self.posted_roots().get(root_id)
         if post_format is None:
             return None

@@ -142,11 +142,14 @@ the desktop repository). It is ported to the web in stages; each stage has its o
   thumbnails under `<cache>/<user id>/`. The lifespan starts one polling loop per account that has a usable
   connection (and one starts when an account connects); `TRYMYPOST_DRIVE_SYNC=0` turns the loops off. Run a single
   API worker (SQLite, and the loops live in the process).
-- Posted videos are filed into a **dated sub-folder** of "Postados" (`dd-mm-yyyy HH-mm` of the posting moment, in the
-  time zone of the account's first active posting slot, default `America/Sao_Paulo`). The folder is created when
-  missing (the Drive client can create nothing but one empty folder, with a validated name) and reused for the same
-  minute; moving the post back takes the video out of it and leaves the folder. Sync treats a video in such a
-  sub-folder as posted (`content_posts.drive_root_id`, migration `0010`); a sub-folder of "Não postados" or of
+- Posted videos are filed into **`dd_mm_yyyy/HH_MM/<video name>/`** under "Postados": the date and time the post was
+  scheduled for (its own schedule, else the earliest of its channels'; the posting moment when it had none), in the
+  time zone of the account's first active posting slot (default `America/Sao_Paulo`), and the file name without its
+  extension (accents dropped, anything a folder name cannot hold turned into a space). Until December 2026 it was a
+  single `dd-mm-yyyy HH-mm` folder of the posting moment; those folders are still recognized. The folders are created
+  when missing (the Drive client can create nothing but empty folders, with a validated name) and reused otherwise;
+  moving the post back takes the video out of them and leaves the folders. Sync treats a video one to three folders
+  under "Postados" as posted (`content_posts.drive_root_id`, migration `0010`); a sub-folder of "Não postados" or of
   anything else is not ours and marks the post `detached`.
 - Tests: ported `test_drive_*` and `test_google_oauth` suites (their harness and fake Drive moved to
   `backend/tests/fakes`; the fake gained `POST /files` for folders) and `test_drive_tenancy` (auth on every route,

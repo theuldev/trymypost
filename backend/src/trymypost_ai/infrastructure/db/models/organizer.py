@@ -29,7 +29,7 @@ class ContentPost(UserOwned, Base):
     drive_file_id = Column(String(128), nullable=True)
     drive_parent_id = Column(String(128), nullable=True)
     # The mapped folder ``drive_parent_id`` belongs to: the same folder when the file sits directly in it, the
-    # "posted" folder when it sits in the dated sub-folder the app filed it into. NULL reads as "same".
+    # "posted" folder when it sits in the folders the app filed it into (date, time, video). NULL reads as "same".
     drive_root_id = Column(String(128), nullable=True)
     file_name = Column(String(255), nullable=False)
     mime_type = Column(String(100), nullable=True)

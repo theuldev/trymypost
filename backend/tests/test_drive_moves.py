@@ -14,6 +14,7 @@ from tests.fakes.drive_harness import (  # noqa: F401
     Harness,
     dated_folder_of,
     dated_folder_of_parent,
+    filed_path,
     harness,
     ready,
     schema_template,
@@ -90,17 +91,21 @@ async def test_the_move_happy_path_asks_drive_first_then_swaps_the_parents(ready
     dated = dated_folder_of(h, video, h.tree.short_posted)
     [patch] = h.patches()
     assert patch.path.endswith(f"/files/{video.id}")
-    assert patch.params["addParents"] == dated  # into the dated folder, not into "Postados" itself
+    assert patch.params["addParents"] == dated  # into the video's own folder, not into "Postados" itself
     assert patch.params["removeParents"] == h.tree.short_new
     assert patch.body in (b"{}", b"")  # nothing but the parents change: no rename, no content
     methods = [request.method for request in h.fake.requests if "/thumb/" not in request.path]
-    assert methods == ["GET", "GET", "POST", "PATCH"]  # looked at the file, looked for the folder, made it, moved
+    # looked at the file; looked for and made the date, time and video folders; moved
+    assert methods == ["GET", "GET", "POST", "GET", "POST", "GET", "POST", "PATCH"]
 
     after = await h.post(marked["id"])
     assert after["sync_state"] == "ok" and after["status"] == "posted"
     raw = await h.raw_post(marked["id"])
     assert (raw.drive_parent_id, raw.drive_root_id) == (dated, h.tree.short_posted)
-    assert h.fake.get(dated).name == drive_folders.posted_folder_name(service.utc(raw.posted_at), "America/Sao_Paulo")
+    # no schedule: the posting moment names the date and time folders
+    assert tuple(filed_path(h, dated)) == drive_folders.posted_folder_path(
+        service.utc(raw.posted_at), "America/Sao_Paulo", video.name
+    )
     job = await only_job(h, marked["id"])
     assert (job.state, job.last_error) == ("done", None)
     status = await status_of(h)
@@ -124,14 +129,17 @@ async def test_the_app_never_deletes_uploads_or_renames_in_drive(ready):
     ]
     for patch in h.patches():
         assert set(patch.params) <= {"addParents", "removeParents", "supportsAllDrives", "fields"}
-    # the only thing ever created is one empty folder under "Postados"
-    [created] = [r for r in h.fake.requests if r.method == "POST"]
-    assert json.loads(created.body) == {
-        "name": h.fake.get(dated).name,
-        "mimeType": "application/vnd.google-apps.folder",
-        "parents": [h.tree.short_posted],
-    }
-    assert h.fake.get(dated).trashed is False  # the dated folder stays; nothing is deleted
+    # the only things ever created are three empty folders under "Postados": date, time, video
+    created = [json.loads(r.body) for r in h.fake.requests if r.method == "POST"]
+    video_folder = h.fake.get(dated)
+    [time_id] = video_folder.parents
+    [date_id] = h.fake.get(time_id).parents
+    assert created == [
+        {"name": h.fake.get(date_id).name, "mimeType": "application/vnd.google-apps.folder", "parents": [h.tree.short_posted]},
+        {"name": h.fake.get(time_id).name, "mimeType": "application/vnd.google-apps.folder", "parents": [date_id]},
+        {"name": video_folder.name, "mimeType": "application/vnd.google-apps.folder", "parents": [time_id]},
+    ]
+    assert not any(h.fake.get(folder).trashed for folder in (dated, time_id, date_id))  # nothing is deleted
 
 
 async def test_the_echo_of_our_own_move_is_a_no_op(ready):
@@ -520,7 +528,10 @@ async def test_a_move_between_two_folders_of_a_shared_tree_sends_the_same_reques
         "fields": _FILE_FIELDS,
     }
     assert patch.body == b"{}"
-    assert [r.method for r in h.fake.requests if "/thumb/" not in r.path] == ["GET", "GET", "POST", "PATCH"]
+    # the file, then the date, time and video folders (looked for, made), then the move
+    assert [r.method for r in h.fake.requests if "/thumb/" not in r.path] == [
+        "GET", "GET", "POST", "GET", "POST", "GET", "POST", "PATCH"
+    ]
     after = await h.post(marked["id"])
     assert after["sync_state"] == "ok" and after["status"] == "posted"
     assert (await h.raw_post(marked["id"])).drive_parent_id == dated
@@ -826,87 +837,145 @@ async def test_scheduling_a_drive_post_never_queues_a_move(ready):
     assert (await h.moves()).processed == 0 and h.fake.requests == []
 
 
-# --------------------------------------------------------------------------- the dated folder
+# --------------------------------------------------------------------------- the folders a posted video is filed into
 
 
-async def post_at(h: Harness, post_id: str, moment: datetime) -> None:
-    """Pin the posting moment, which is what names the dated folder."""
+async def pin(h: Harness, post_id: str, *, posted: datetime | None = None, scheduled: datetime | None = None,
+              channel: tuple[str, datetime] | None = None) -> None:
+    """Pin the moments that name the date and time folders: the post's schedule, one channel's schedule
+    and the posting moment."""
     async with h.session_factory() as db:
         post = await db.get(ContentPost, post_id)
-        post.posted_at = moment
+        if posted is not None:
+            post.posted_at = posted
+        if scheduled is not None:
+            post.scheduled_at = scheduled
+        if channel is not None:
+            platform, moment = channel
+            next(item for item in post.channels if item.platform == platform).scheduled_at = moment
         await db.commit()
 
 
-async def test_the_dated_folder_is_named_after_the_posting_moment_in_the_accounts_time_zone(ready):
+def path_of(h: Harness, video) -> list[str]:
+    [parent] = h.fake.get(video.id).parents
+    return filed_path(h, parent)
+
+
+async def test_the_folders_are_the_scheduled_date_and_time_then_the_video_name(ready):
     h = ready
-    video, post = await imported(h)
+    video, post = await imported(h, "RAG.mp4")
     await h.set_status(post["id"], "posted")
-    await post_at(h, post["id"], datetime(2026, 12, 5, 21, 30, tzinfo=timezone.utc))
+    # scheduled for 22/12 at 11:00 in Sao Paulo (14:00 UTC), posted the day before
+    await pin(h, post["id"], scheduled=datetime(2026, 12, 22, 14, 0, tzinfo=timezone.utc),
+              posted=datetime(2026, 12, 21, 9, 15, tzinfo=timezone.utc))
 
     await h.moves()
 
+    assert path_of(h, video) == ["22_12_2026", "11_00", "RAG"]
     [parent] = h.fake.get(video.id).parents
-    assert h.fake.get(parent).name == "05-12-2026 18-30"  # 21:30 UTC is 18:30 in Sao Paulo (the default zone)
-    assert h.fake.get(parent).parents == [h.tree.short_posted]
+    [time_id] = h.fake.get(parent).parents
+    [date_id] = h.fake.get(time_id).parents
+    assert h.fake.get(date_id).parents == [h.tree.short_posted]
+    assert h.fake.get(video.id).name == "RAG.mp4"  # the file itself is never renamed
 
 
-async def test_the_dated_folder_uses_the_time_zone_of_the_accounts_posting_slots(ready):
+async def test_without_a_post_schedule_the_earliest_channel_schedule_names_the_folders(ready):
+    h = ready
+    video, post = await imported(h, "aula.mp4")
+    await h.set_status(post["id"], "posted")
+    await pin(h, post["id"], posted=datetime(2026, 12, 21, 9, 15, tzinfo=timezone.utc),
+              channel=("tiktok", datetime(2026, 12, 23, 20, 30, tzinfo=timezone.utc)))
+    await pin(h, post["id"], channel=("youtube_shorts", datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc)))
+
+    await h.moves()
+
+    assert path_of(h, video) == ["23_12_2026", "12_00", "aula"]  # 15:00 UTC, the earlier one, is 12:00 in Sao Paulo
+
+
+async def test_without_any_schedule_the_posting_moment_names_the_folders(ready):
+    h = ready
+    video, post = await imported(h, "sem-agenda.mp4")
+    await h.set_status(post["id"], "posted")
+    await pin(h, post["id"], posted=datetime(2026, 12, 5, 21, 30, tzinfo=timezone.utc))
+
+    await h.moves()
+
+    assert path_of(h, video) == ["05_12_2026", "18_30", "sem-agenda"]  # 21:30 UTC is 18:30 in Sao Paulo (the default zone)
+
+
+async def test_the_date_and_time_use_the_time_zone_of_the_accounts_posting_slots(ready):
     h = ready
     async with h.session_factory() as db:
         await service.create_slot(db, {
             "weekdays": [1, 2, 3, 4, 5, 6, 7], "time": "09:00", "format": "any",
             "platforms": [], "active": True, "timezone": "America/New_York",
         })
-    video, post = await imported(h)
+    video, post = await imported(h, "RAG.mp4")
     await h.set_status(post["id"], "posted")
-    await post_at(h, post["id"], datetime(2026, 12, 5, 21, 30, tzinfo=timezone.utc))
+    await pin(h, post["id"], scheduled=datetime(2026, 12, 22, 14, 0, tzinfo=timezone.utc))
 
     await h.moves()
 
-    [parent] = h.fake.get(video.id).parents
-    assert h.fake.get(parent).name == "05-12-2026 16-30"  # 21:30 UTC is 16:30 in New York
+    assert path_of(h, video) == ["22_12_2026", "09_00", "RAG"]  # 14:00 UTC is 09:00 in New York
 
 
-async def test_videos_posted_in_the_same_minute_share_one_dated_folder(ready):
+async def test_the_video_folder_drops_accents_and_what_a_folder_name_cannot_hold(ready):
     h = ready
-    moment = datetime(2026, 12, 5, 21, 30, tzinfo=timezone.utc)
+    video, post = await imported(h, "Introdução ao RAG (parte 1.2).mp4")
+    await h.set_status(post["id"], "posted")
+    await pin(h, post["id"], scheduled=datetime(2026, 12, 22, 14, 0, tzinfo=timezone.utc))
+
+    await h.moves()
+
+    assert path_of(h, video)[-1] == "Introducao ao RAG parte 1 2"
+
+
+async def test_videos_scheduled_for_the_same_minute_share_the_date_and_time_folders(ready):
+    h = ready
+    moment = datetime(2026, 12, 22, 14, 0, tzinfo=timezone.utc)
     videos = []
-    for index in range(2):
-        video, post = await imported(h, f"v{index}.mp4")
+    for name in ("RAG.mp4", "LLM.mp4"):
+        video, post = await imported(h, name)
         await h.set_status(post["id"], "posted")
-        await post_at(h, post["id"], moment)
+        await pin(h, post["id"], scheduled=moment)
         videos.append(video)
 
     report = await h.moves()
 
     assert report.done == 2
-    folders = [f for f in h.fake.children(h.tree.short_posted) if f.is_folder]
-    assert [f.name for f in folders] == ["05-12-2026 18-30"]
-    assert all(h.fake.get(video.id).parents == [folders[0].id] for video in videos)
+    [date_folder] = [f for f in h.fake.children(h.tree.short_posted) if f.is_folder]
+    [time_folder] = [f for f in h.fake.children(date_folder.id) if f.is_folder]
+    assert (date_folder.name, time_folder.name) == ("22_12_2026", "11_00")
+    assert sorted(f.name for f in h.fake.children(time_folder.id) if f.is_folder) == ["LLM", "RAG"]
+    assert sorted(path_of(h, video)[-1] for video in videos) == ["LLM", "RAG"]
 
 
-async def test_another_minute_gets_another_dated_folder(ready):
+async def test_another_time_on_the_same_day_gets_another_time_folder(ready):
     h = ready
-    names = []
-    for index, minute in enumerate((30, 31)):
-        video, post = await imported(h, f"v{index}.mp4")
+    for name, hour in (("RAG.mp4", 14), ("LLM.mp4", 18)):
+        video, post = await imported(h, name)
         await h.set_status(post["id"], "posted")
-        await post_at(h, post["id"], datetime(2026, 12, 5, 21, minute, tzinfo=timezone.utc))
+        await pin(h, post["id"], scheduled=datetime(2026, 12, 22, hour, 0, tzinfo=timezone.utc))
+
     await h.moves()
-    names = sorted(f.name for f in h.fake.children(h.tree.short_posted) if f.is_folder)
-    assert names == ["05-12-2026 18-30", "05-12-2026 18-31"]
+
+    [date_folder] = [f for f in h.fake.children(h.tree.short_posted) if f.is_folder]
+    assert sorted(f.name for f in h.fake.children(date_folder.id) if f.is_folder) == ["11_00", "15_00"]
 
 
-async def test_a_dated_folder_that_was_already_made_is_reused_not_duplicated(ready):
+async def test_folders_that_were_already_made_are_reused_not_duplicated(ready):
     h = ready
-    existing = h.fake.add_folder("05-12-2026 18-30", h.tree.short_posted)  # e.g. made by hand earlier
-    video, post = await imported(h)
+    # e.g. made by hand earlier
+    date_folder = h.fake.add_folder("22_12_2026", h.tree.short_posted)
+    time_folder = h.fake.add_folder("11_00", date_folder.id)
+    video_folder = h.fake.add_folder("RAG", time_folder.id)
+    video, post = await imported(h, "RAG.mp4")
     await h.set_status(post["id"], "posted")
-    await post_at(h, post["id"], datetime(2026, 12, 5, 21, 30, tzinfo=timezone.utc))
+    await pin(h, post["id"], scheduled=datetime(2026, 12, 22, 14, 0, tzinfo=timezone.utc))
 
     await h.moves()
 
-    assert h.fake.get(video.id).parents == [existing.id]
+    assert h.fake.get(video.id).parents == [video_folder.id]
     assert [r for r in h.fake.requests if r.method == "POST"] == []
 
 
@@ -926,26 +995,42 @@ async def test_the_move_is_not_applied_to_a_file_that_sits_in_a_foreign_sub_fold
     assert (await h.post(post["id"]))["sync_state"] == "detached"
 
 
-async def test_the_sync_after_a_move_into_a_dated_folder_changes_nothing(ready):
+async def test_the_sync_after_a_move_into_the_filed_folders_changes_nothing(ready):
     h = ready
     video, marked = await queued(h)
     await h.moves()
 
     full = await h.sync()
     h.fake.expire_page_tokens()
-    again = await h.sync()  # the cursor is gone: a full import lists the dated folders too
+    again = await h.sync()  # the cursor is gone: a full import lists the date, time and video folders too
 
     for outcome in (full, again):
         assert (outcome.report.marked_posted, outcome.report.marked_unposted) == (0, 0)
     final = await h.post(marked["id"])
     assert (final["status"], final["sync_state"]) == ("posted", "ok")
-    assert len(await h.posts()) == 1  # not imported a second time from inside the dated folder
+    assert len(await h.posts()) == 1  # not imported a second time from inside the filed folders
     assert len(await h.jobs(marked["id"])) == 1  # and no move was queued by the sync
 
 
-async def test_a_posted_video_in_a_dated_folder_is_imported_as_posted(ready):
+async def test_a_posted_video_in_the_filed_folders_is_imported_as_posted(ready):
     h = ready
-    dated = h.fake.add_folder("01-12-2026 10-00", h.tree.short_posted)
+    date_folder = h.fake.add_folder("01_12_2026", h.tree.short_posted)
+    time_folder = h.fake.add_folder("10_00", date_folder.id)
+    video_folder = h.fake.add_folder("ja-postado", time_folder.id)
+    video = h.fake.add_video("ja-postado.mp4", video_folder.id)
+
+    outcome = await h.sync()
+
+    assert outcome.ok and outcome.report.created == 1
+    post = await h.post_for(video.id)
+    assert (post["format"], post["status"], post["sync_state"]) == ("short", "posted", "ok")
+    raw = await h.raw_post(post["id"])
+    assert (raw.drive_parent_id, raw.drive_root_id) == (video_folder.id, h.tree.short_posted)
+
+
+async def test_a_posted_video_in_an_older_dated_folder_is_still_imported_as_posted(ready):
+    h = ready
+    dated = h.fake.add_folder("01-12-2026 10-00", h.tree.short_posted)  # the layout used until December 2026
     video = h.fake.add_video("ja-postado.mp4", dated.id)
 
     outcome = await h.sync()
@@ -957,17 +1042,50 @@ async def test_a_posted_video_in_a_dated_folder_is_imported_as_posted(ready):
     assert (raw.drive_parent_id, raw.drive_root_id) == (dated.id, h.tree.short_posted)
 
 
-async def test_a_video_moved_by_hand_into_a_dated_folder_is_marked_posted(ready):
+async def test_a_video_more_than_three_folders_under_posted_is_not_ours(ready):
+    h = ready
+    current = h.tree.short_posted
+    for name in ("01_12_2026", "10_00", "ja-postado", "extra"):
+        current = h.fake.add_folder(name, current).id
+    h.fake.add_video("fundo-demais.mp4", current)
+
+    outcome = await h.sync()
+
+    assert outcome.ok and outcome.report.created == 0
+
+
+@pytest.mark.parametrize("layout", ["filed", "older"])
+async def test_a_video_moved_by_hand_into_the_posted_folders_is_marked_posted(ready, layout):
     h = ready
     video, post = await imported(h)
-    dated = h.fake.add_folder("01-12-2026 10-00", h.tree.short_posted)
-    h.fake.move(video.id, dated.id, from_parent=h.tree.short_new)
+    if layout == "filed":
+        date_folder = h.fake.add_folder("01_12_2026", h.tree.short_posted)
+        time_folder = h.fake.add_folder("10_00", date_folder.id)
+        target = h.fake.add_folder("a", time_folder.id)
+    else:
+        target = h.fake.add_folder("01-12-2026 10-00", h.tree.short_posted)
+    h.fake.move(video.id, target.id, from_parent=h.tree.short_new)
 
     outcome = await h.sync()
 
     assert outcome.report.marked_posted == 1
     assert (await h.post(post["id"]))["status"] == "posted"
     assert h.patches() == [] and not [r for r in h.fake.requests if r.method == "POST"]  # nothing written
+
+
+async def test_a_post_filed_in_an_older_dated_folder_moves_back_out_of_it(ready):
+    h = ready
+    dated = h.fake.add_folder("01-12-2026 10-00", h.tree.short_posted)
+    video = h.fake.add_video("ja-postado.mp4", dated.id)
+    await h.sync()
+    post = await h.post_for(video.id)
+
+    await h.set_status(post["id"], "draft")
+    report = await h.moves()
+
+    assert report.done == 1
+    assert h.fake.get(video.id).parents == [h.tree.short_new]
+    assert h.fake.get(dated.id).trashed is False  # the folder is left alone
 
 
 async def test_a_video_in_a_sub_folder_of_the_unposted_folder_is_not_imported(ready):
