@@ -29,20 +29,21 @@ Rules, in the order they matter:
   never in a log line, an exception or a response.
 
 Everything a worker does runs as its owner: its loop runs inside ``use_user(owner)`` and ``_session``
-refuses to open a database session in any other context. Nothing is started by importing this module;
-the loops are started by the application lifespan next to the Drive and caption loops (and when an
-account connects YouTube) and cancelled on shutdown.
+refuses to open a database session in any other context. That scaffolding (owner guard, loop, gate,
+temporary folders, fetching from Drive) is shared with the other platforms in ``publishing.worker``;
+this module keeps what is YouTube's. Nothing is started by importing this module; the loops are started
+by the application lifespan next to the Drive and caption loops (and when an account connects YouTube)
+and cancelled on shutdown.
 """
 from __future__ import annotations
 
 import asyncio
 import errno
-import inspect
 import logging
 import re
 import shutil
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -60,6 +61,16 @@ from trymypost_ai.application.organizer.drive_engine import (
     NotConnected,
     ReconnectRequired,
 )
+from trymypost_ai.application.organizer.publishing import requests
+from trymypost_ai.application.organizer.publishing.worker import (
+    DiskFree,
+    FetchVideo,
+    Probe,
+    PublishReport,
+    PublishWorker,
+    Sleep,
+)
+from trymypost_ai.application.organizer.publishing.worker import STARTUP_DELAY_SECONDS  # noqa: F401 (kept importable here)
 from trymypost_ai.application.organizer.youtube_errors import Failure
 from trymypost_ai.application.organizer.youtube_metadata import MAX_YOUTUBE_BYTES
 from trymypost_ai.application.organizer.youtube_runtime import (
@@ -68,36 +79,16 @@ from trymypost_ai.application.organizer.youtube_runtime import (
     YoutubeRuntime,
 )
 from trymypost_ai.infrastructure.credentials import CredentialStoreError
-from trymypost_ai.infrastructure.db.models.organizer import (
-    ContentPost,
-    ContentPostChannel,
-    YoutubeUploadJob,
-)
-from trymypost_ai.infrastructure.db.tenancy import (
-    get_current_user_id,
-    require_current_user_id,
-    use_user,
-)
-from trymypost_ai.infrastructure.video import VideoRejected
+from trymypost_ai.infrastructure.db.models.organizer import ContentPost, YoutubeUploadJob
+from trymypost_ai.infrastructure.db.tenancy import require_current_user_id
 from trymypost_ai.integrations.drive import DriveAuthError, DriveClient
 from trymypost_ai.integrations.youtube import CHUNK_SIZE, YoutubeClient
 
 logger = logging.getLogger(__name__)
 
-VIDEO_NAME = "video.mp4"
-STARTUP_DELAY_SECONDS = 5.0
-IDLE_POLL_SECONDS = 60.0
-MAX_PER_CYCLE = 25
-MIN_FREE_AFTER_DOWNLOAD = 1024**3  # keep a GiB for the rest of the machine
 MAX_STALLS = 3  # consecutive chunks YouTube accepted nothing of
-CONNECTION_STATES = ("connected", "needs_reconnect", "not_connected")
+CONNECTION_STATES = requests.CONNECTION_STATES
 
-FetchVideo = Callable[[DriveClient, str, Path, int, "int | None"], Awaitable[int]]
-Probe = Callable[[Path], Any]
-Sleep = Callable[[float], Awaitable[None]]
-DiskFree = Callable[[Path], int]
-
-_USER_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _MIME = re.compile(r"^video/[A-Za-z0-9][A-Za-z0-9.+-]{0,60}$")
 _WORK_STATES = (errors.QUEUED, errors.UPLOADING)
@@ -113,28 +104,11 @@ def _utc_now() -> datetime:
 async def connection_state_of(runtime: Any, db: AsyncSession) -> str:
     """The login state, or ``not_connected`` when it cannot be read: it decorates responses
     and gates a publish request, so a broken lookup must not fail either."""
-    try:
-        state = await runtime.connection_state(db)
-    except asyncio.CancelledError:
-        raise
-    except Exception as error:
-        logger.info("could not read the YouTube connection (%s)", type(error).__name__)
-        return "not_connected"
-    return state if state in CONNECTION_STATES else "not_connected"
+    return await requests.connection_state_of(runtime, db, label="YouTube")
 
 
-async def _load(db: AsyncSession, post_id: str, *, fresh: bool = False) -> ContentPost:
-    post = await db.get(ContentPost, post_id, populate_existing=fresh)
-    if post is None:
-        raise service.NotFound("post_not_found")
-    return post
-
-
-def _channel(post: ContentPost, platform: str) -> ContentPostChannel:
-    channel = next((item for item in post.channels if item.platform == platform), None)
-    if channel is None:
-        raise service.NotFound("channel_not_found")
-    return channel
+_load = requests.load_post
+_channel = requests.channel_of
 
 
 async def _job(
@@ -331,33 +305,7 @@ async def request_cancel(db: AsyncSession, post_id: str, platform: str) -> dict[
     return service.serialize_post(post)
 
 
-# --------------------------------------------------------------------------- default hooks
-
-
-async def _default_fetch_video(
-    client: DriveClient,
-    file_id: str,
-    destination: Path,
-    max_bytes: int,
-    expected_size: int | None,
-) -> int:
-    return await client.stream_video_to_file(
-        file_id, destination, max_bytes=max_bytes, expected_size=expected_size
-    )
-
-
-def _default_probe(path: Path) -> Any:
-    from trymypost_ai.infrastructure.video import probe_for_upload
-
-    return probe_for_upload(path)
-
-
-def _default_disk_free(path: Path) -> int:
-    return shutil.disk_usage(path).free
-
-
-def _file_size(path: Path) -> int:
-    return path.stat().st_size
+# --------------------------------------------------------------------------- upload helpers
 
 
 def _read_chunk(path: Path, offset: int, length: int) -> bytes:
@@ -393,30 +341,7 @@ class _Reject(Exception):
         self.code = code
 
 
-@dataclass
-class YoutubeReport:
-    done: int = 0
-    retried: int = 0
-    failed: int = 0
-    unknown: int = 0
-    skipped: int = 0
-    paused: bool = False
-
-    @property
-    def processed(self) -> int:
-        return self.done + self.retried + self.failed + self.unknown + self.skipped
-
-    def add(self, outcome: str) -> None:
-        if outcome == "done":
-            self.done += 1
-        elif outcome == "retry":
-            self.retried += 1
-        elif outcome == "failed":
-            self.failed += 1
-        elif outcome == "unknown":
-            self.unknown += 1
-        elif outcome == "skipped":
-            self.skipped += 1
+YoutubeReport = PublishReport
 
 
 @dataclass(frozen=True)
@@ -437,7 +362,7 @@ class _Job:
     bytes_total: int | None = None
 
 
-class YoutubeEngine:
+class YoutubeEngine(PublishWorker):
     """Serial worker that uploads queued videos to YouTube.
 
     ``fetch_video`` and ``probe`` are the steps that touch Drive and ffmpeg; ``disk_free`` the
@@ -445,6 +370,9 @@ class YoutubeEngine:
     the YouTube login (``youtube_runtime.YoutubeRuntime``); ``chunk_size`` must stay a
     multiple of 256 KiB.
     """
+
+    kind = "youtube"
+    label = "YouTube"
 
     def __init__(
         self,
@@ -461,74 +389,29 @@ class YoutubeEngine:
         chunk_size: int = CHUNK_SIZE,
         gate: asyncio.Lock | None = None,
     ) -> None:
-        if not _USER_ID.fullmatch(user_id):
-            raise ValueError("invalid user id")
-        if drive.user_id != user_id or runtime.user_id != user_id:
-            raise ValueError("a YouTube worker needs its own account's Drive engine and login")
-        self.user_id = user_id
-        self._session_factory = session_factory
-        self._drive = drive
-        self._runtime = runtime
-        self._gate = gate
-        self._clock = clock
-        self._sleep = sleep or self._wait_or_wake
-        self._fetch_video = fetch_video or _default_fetch_video
-        self._probe = probe or _default_probe
-        self._disk_free = disk_free or _default_disk_free
+        super().__init__(
+            user_id,
+            session_factory,
+            drive,
+            runtime,
+            clock=clock,
+            sleep=sleep,
+            fetch_video=fetch_video,
+            probe=probe,
+            disk_free=disk_free,
+            gate=gate,
+        )
         self._chunk_size = chunk_size
-        self._wake = asyncio.Event()
-        self._run_lock = asyncio.Lock()
-        self._loop_task: asyncio.Task[Any] | None = None
-        self.drive.add_sync_listener(self.wake)
-
-    # ------------------------------------------------------------------ plumbing
-
-    @property
-    def drive(self) -> DriveSyncEngine:
-        return self._drive
 
     @property
     def runtime(self) -> YoutubeRuntime:
         return self._runtime
 
-    def _session(self) -> AsyncSession:
-        """A database session, only inside the owner's context (fails closed)."""
-        if get_current_user_id() != self.user_id:
-            raise RuntimeError("YouTube worker used outside its owner's context")
-        return self._session_factory()
-
-    @property
-    def work_root(self) -> Path:
-        """``<cache>/organizer/youtube``: one folder per post, only while its video is worked on."""
-        return self.drive.cache_dir / "organizer" / "youtube"
-
-    def work_dir(self, post_id: str) -> Path:
-        """The temporary folder of one post. ``ValueError`` unless ``post_id`` is a UUID."""
-        try:
-            canonical = str(uuid.UUID(post_id))
-        except (AttributeError, TypeError, ValueError):
-            raise ValueError("work folders are named after post UUIDs") from None
-        if canonical != post_id:
-            raise ValueError("work folders are named after canonical post UUIDs")
-        return self.work_root / canonical
-
-    def wake(self) -> None:
-        """Ask the loop to look for work now instead of waiting out its interval."""
-        self._wake.set()
-
-    async def _wait_or_wake(self, seconds: float) -> None:
-        try:
-            await asyncio.wait_for(self._wake.wait(), timeout=seconds)
-        except asyncio.TimeoutError:
-            pass
-        self._wake.clear()
-
     # ------------------------------------------------------------------ startup recovery
 
-    async def recover(self) -> int:
-        """Run once at startup: jobs left ``uploading`` by a crash go back to ``queued`` (their
-        session is kept: the next run asks YouTube where the upload stands) and the temporary
-        folders of that crash are removed. Returns how many jobs were put back."""
+    async def _requeue_interrupted(self) -> int:
+        """Jobs left ``uploading`` by a crash go back to ``queued``. Their session is kept: the next run
+        asks YouTube where the upload stands."""
         async with self._session() as db:
             result = await db.execute(
                 update(YoutubeUploadJob)
@@ -537,40 +420,9 @@ class YoutubeEngine:
                 .execution_options(synchronize_session=False)
             )
             await db.commit()
-        recovered = int(result.rowcount or 0)
-        await asyncio.to_thread(self._remove_stale_work_dirs)
-        if recovered:
-            logger.info("%d interrupted YouTube upload(s) queued again", recovered)
-        return recovered
+        return int(result.rowcount or 0)
 
-    def _remove_stale_work_dirs(self) -> None:
-        root = self.work_root
-        if not root.is_dir():
-            return
-        for entry in root.iterdir():
-            if entry.is_dir():
-                shutil.rmtree(entry, ignore_errors=True)
-
-    # ------------------------------------------------------------------ one cycle
-
-    async def run_cycle(self) -> YoutubeReport:
-        """Upload what is due, one video after another, until nothing is left (or a login is
-        missing). Never overlaps itself."""
-        report = YoutubeReport()
-        async with self._run_lock:
-            for _ in range(MAX_PER_CYCLE):
-                if self._gate is None:
-                    outcome = await self._process_next()
-                else:
-                    async with self._gate:  # one video at a time across all accounts, taking turns
-                        outcome = await self._process_next()
-                if outcome == "idle":
-                    break
-                if outcome == "paused":
-                    report.paused = True
-                    break
-                report.add(outcome)
-        return report
+    # ------------------------------------------------------------------ one job
 
     async def _process_next(self) -> str:
         """Take the next due job and run it. One of idle, paused, lost, done, retry, failed,
@@ -763,17 +615,6 @@ class YoutubeEngine:
             logger.warning("could not record a YouTube upload result (%s)", type(error).__name__)
             return "failed"
 
-    @staticmethod
-    def _prepare(workdir: Path) -> None:
-        shutil.rmtree(workdir, ignore_errors=True)  # never start from someone's leftovers
-        workdir.mkdir(parents=True, exist_ok=True)
-
-    async def _probe_video(self, video: Path) -> Any:
-        if inspect.iscoroutinefunction(self._probe):
-            return await self._probe(video)
-        outcome = await asyncio.to_thread(self._probe, video)
-        return await outcome if inspect.isawaitable(outcome) else outcome
-
     async def _upload_from_drive(
         self,
         drive_client: DriveClient,
@@ -783,18 +624,9 @@ class YoutubeEngine:
     ) -> Mapping[str, Any] | None:
         if not job.file_id:
             raise _Reject(errors.FILE_MISSING)
-        free = await asyncio.to_thread(self._disk_free, workdir)
-        if job.size_hint is not None and free - MIN_FREE_AFTER_DOWNLOAD < job.size_hint:
-            logger.info("not enough free disk space to fetch a video for YouTube")
-            raise OSError(errno.ENOSPC, "not enough free disk space")
-        video = workdir / VIDEO_NAME
-        await self._fetch_video(drive_client, job.file_id, video, MAX_YOUTUBE_BYTES, job.size_hint)
-        size = await asyncio.to_thread(_file_size, video)
-        if size <= 0:
-            raise VideoRejected("video_invalid")
-        if size > MAX_YOUTUBE_BYTES:
-            raise VideoRejected("video_too_large")
-        await self._probe_video(video)
+        video, size = await self.fetch_and_probe(
+            drive_client, job.file_id, job.size_hint, workdir, max_bytes=MAX_YOUTUBE_BYTES
+        )
         return await self._upload(youtube_client, job, video, size)
 
     async def _build_metadata(self, job: _Job) -> tuple[dict[str, Any], bool]:
@@ -1076,45 +908,6 @@ class YoutubeEngine:
         if not dues:
             return None
         return max(0.0, (min(dues) - self._clock()).total_seconds())
-
-    async def run_forever(self) -> None:
-        # Let the app finish starting (and the first Drive sync, which wakes us) before the
-        # first look at the queue.
-        await self._sleep(STARTUP_DELAY_SECONDS)
-        try:
-            await self.recover()
-        except asyncio.CancelledError:
-            raise
-        except Exception as error:
-            logger.warning("YouTube recovery failed (%s)", type(error).__name__)
-        while True:
-            try:
-                await self.run_cycle()
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:
-                logger.warning("YouTube cycle failed (%s)", type(error).__name__)
-            delay = IDLE_POLL_SECONDS
-            due = await self._seconds_until_due()
-            if due is not None:
-                delay = min(delay, max(due, 1.0))
-            await self._sleep(delay)
-
-    async def _run_as_owner(self) -> None:
-        with use_user(self.user_id):
-            await self.run_forever()
-
-    def start(self) -> None:
-        if self._loop_task is None or self._loop_task.done():
-            self._loop_task = asyncio.get_running_loop().create_task(self._run_as_owner())
-
-    async def stop(self) -> None:
-        """Cancel the loop (an unfinished upload goes back to the queue at the next start)."""
-        task, self._loop_task = self._loop_task, None
-        self.drive.remove_sync_listener(self.wake)
-        if task is not None:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
 
 
 # --------------------------------------------------------------------------- the signed-in account's worker

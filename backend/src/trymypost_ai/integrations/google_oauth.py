@@ -22,24 +22,28 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import hmac
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import httpx
 
+# ``OAuthTransaction`` and ``TRANSACTION_TTL`` used to live here: importing them from this module still works.
+from trymypost_ai.integrations.oauth_transactions import (
+    TRANSACTION_TTL,
+    OAuthTransaction,
+    OAuthTransactionBook,
+)
 
 AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
 USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
 IDENTITY_SCOPES = ("openid", "email")
-TRANSACTION_TTL = timedelta(minutes=10)
 REQUEST_TIMEOUT_SECONDS = 15.0
 DEFAULT_EXPIRES_IN_SECONDS = 3600
 
@@ -308,21 +312,6 @@ class AuthorizedAccount:
 AuthorizedCallback = Callable[[str, AuthorizedAccount], Awaitable[None]]
 
 
-@dataclass
-class OAuthTransaction:
-    user_id: str
-    client_id: str
-    client_secret: str = field(repr=False)
-    verifier: str = field(repr=False)
-    state: str = field(repr=False)
-    redirect_uri: str
-    expires_at: datetime
-    status: str = "pending"
-    redeemed: bool = False
-    email: str | None = None
-    error: str | None = None
-
-
 def _transaction_error(exc: GoogleOAuthError) -> str:
     # An exchange that hits invalid_grant means the code was already used or is
     # stale; the frontend only knows the generic "rejected" vocabulary.
@@ -352,9 +341,7 @@ class GoogleOAuthManager:
         self._required_scopes = frozenset(required_scopes)
         self._on_authorized = on_authorized
         self._transport = transport
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
-        self._ttl = ttl
-        self._transactions: dict[str, OAuthTransaction] = {}
+        self._book = OAuthTransactionBook(clock=clock, ttl=ttl)
 
     @property
     def scopes(self) -> tuple[str, ...]:
@@ -366,15 +353,7 @@ class GoogleOAuthManager:
         client_id, client_secret = client_id.strip(), client_secret.strip()
         if not client_id or not client_secret or "\n" in client_id or "\n" in client_secret:
             raise ValueError("oauth_client_not_configured")
-        self._expire_old()
-        if any(tx.status == "pending" and tx.user_id == user_id for tx in self._transactions.values()):
-            raise RuntimeError("oauth_already_pending")
-        for key, finished in list(self._transactions.items()):  # only the latest attempt is ever polled
-            if finished.user_id == user_id:
-                del self._transactions[key]
-
-        transaction_id = secrets.token_urlsafe(24)
-        state = secrets.token_urlsafe(32)
+        transaction_id, state = self._book.reserve(user_id)
         verifier, challenge = create_pkce_pair()
         url = build_authorization_url(
             client_id=client_id,
@@ -383,70 +362,32 @@ class GoogleOAuthManager:
             code_challenge=challenge,
             scopes=self._scopes,
         )
-        self._transactions[transaction_id] = OAuthTransaction(
-            user_id=user_id,
-            client_id=client_id,
-            client_secret=client_secret,
-            verifier=verifier,
-            state=state,
-            redirect_uri=redirect_uri,
-            expires_at=self._clock() + self._ttl,
+        self._book.add(
+            transaction_id,
+            OAuthTransaction(
+                user_id=user_id,
+                client_id=client_id,
+                client_secret=client_secret,
+                verifier=verifier,
+                state=state,
+                redirect_uri=redirect_uri,
+                expires_at=self._book.expiry(),
+            ),
         )
         return transaction_id, url
 
     async def complete(self, state: str, code: str, error: str | None) -> OAuthTransaction | None:
         """Finish the transaction identified by ``state`` (called from the public callback)."""
-        transaction = self._find_by_state(state)
-        if transaction is None:
-            return None
-        if transaction.redeemed or transaction.status != "pending":
-            return transaction  # a code can only be redeemed once
-        transaction.redeemed = True  # before the first await: a second hit never exchanges again
-        if transaction.expires_at <= self._clock():
-            result: tuple[str, str | None] = ("expired", "oauth_transaction_expired")
-        elif error:
-            result = ("failed", "oauth_consent_denied")
-        else:
-            result = await self._exchange_and_persist(transaction, code)
-        transaction.status = result[0]
-        if result[0] == "connected":
-            transaction.email, transaction.error = result[1], None
-        else:
-            transaction.email, transaction.error = None, result[1]
-        return transaction
+        return await self._book.complete(state, code, error, self._exchange_and_persist)
 
     def status(self, user_id: str, transaction_id: str) -> dict[str, str | None]:
-        transaction = self._transactions.get(transaction_id)
-        if transaction is None or transaction.user_id != user_id:
-            return {"status": "expired", "email": None, "error": "oauth_transaction_expired"}
-        if transaction.status == "pending" and transaction.expires_at <= self._clock():
-            transaction.status = "expired"
-            transaction.error = "oauth_transaction_expired"
-        if transaction.status == "expired":
-            return {"status": "expired", "email": None, "error": "oauth_transaction_expired"}
-        return {"status": transaction.status, "email": transaction.email, "error": transaction.error}
+        return self._book.status(user_id, transaction_id)
 
     async def cancel(self, user_id: str, transaction_id: str) -> None:
-        transaction = self._transactions.get(transaction_id)
-        if (
-            transaction is not None
-            and transaction.user_id == user_id
-            and transaction.status == "pending"
-            and not transaction.redeemed
-        ):
-            transaction.status = "failed"
-            transaction.error = "oauth_cancelled"
+        self._book.cancel(user_id, transaction_id)
 
     async def close(self) -> None:
-        self._transactions.clear()
-
-    def _find_by_state(self, state: str) -> OAuthTransaction | None:
-        if not state:
-            return None
-        for transaction in self._transactions.values():
-            if hmac.compare_digest(transaction.state.encode(), state.encode()):
-                return transaction
-        return None
+        self._book.clear()
 
     async def _exchange_and_persist(
         self, transaction: OAuthTransaction, code: str
@@ -486,9 +427,3 @@ class GoogleOAuthManager:
             return "failed", _transaction_error(exc)
         except Exception:
             return "failed", "oauth_connection_failed"
-
-    def _expire_old(self) -> None:
-        now = self._clock()
-        for key, transaction in list(self._transactions.items()):
-            if transaction.expires_at + self._ttl <= now:
-                del self._transactions[key]

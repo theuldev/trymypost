@@ -1,8 +1,7 @@
 import { useId, useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
 import { Button, Modal } from '@/components/ui'
-import { AlertTriangle, CheckCircle, Link2, Loader2, UploadCloud } from '@/components/ui/icons'
-import { cn } from '@/utils/cn'
+import { UploadCloud } from '@/components/ui/icons'
 import { useUIStore } from '@/store'
 import { useTranslation } from '../../i18nRuntime'
 import { formatDateTime } from '../../postUtils'
@@ -19,6 +18,7 @@ import {
 } from '../../youtube'
 import { openYoutubeVideo, validYoutubeVideoUrl } from '../../youtubeLinks'
 import { readPublicConfirmed, readYoutubePrivacy, writePublicConfirmed, writeYoutubePrivacy } from '../../youtubePrefs'
+import { PublishDone, PublishFailed, PublishShell, PublishUnknown, PublishWorking } from '../publishing/PublishStatusPanel'
 
 export interface YoutubePublishPanelProps {
   /** The `youtube` block of the post, whose `platform` is this channel. */
@@ -115,118 +115,80 @@ export function YoutubePublishPanel({
     openYoutubeVideo(videoUrl).catch(() => addToast({ type: 'error', message: t('organizer.youtube.openFailed') }))
   }
 
-  const shell = (tone: 'plain' | 'danger') =>
-    cn(
-      'space-y-2 rounded-lg px-3 py-2 text-xs',
-      tone === 'danger' ? 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100' : 'bg-surface-hover text-ink-secondary',
-    )
+  const panel = { label: t('organizer.youtube.panel.title'), platform: 'youtube' }
 
   if (status === 'queued' || status === 'uploading') {
     return (
-      <div role="group" aria-label={t('organizer.youtube.panel.title')} className={shell('plain')} data-youtube-status={status}>
-        <div role="status" className="space-y-1.5">
-          <p className="flex items-center gap-1.5 font-medium text-ink-primary">
-            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            {status === 'queued'
-              ? t(youtube.error ? 'organizer.youtube.status.retrying' : 'organizer.youtube.status.queued')
-              : finishing
-                ? t('organizer.youtube.status.finishing')
-                : percent === null
-                  ? t('organizer.youtube.status.uploadingNoSize')
-                  : t('organizer.youtube.status.uploading', { percent })}
-          </p>
-          {status === 'uploading' && percent !== null && !finishing && (
-            <div
-              role="progressbar"
-              aria-label={t('organizer.youtube.panel.title')}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              className="h-1.5 overflow-hidden rounded-full bg-selected"
-            >
-              <div className="h-full rounded-full bg-primary-600" style={{ width: `${percent}%` }} />
-            </div>
-          )}
-          {status === 'queued' && youtube.error && (YOUTUBE_WAIT_ERRORS as readonly string[]).includes(youtube.error) && (
-            <p>{t(youtubeErrorKey(youtube.error))}</p>
-          )}
-          {!connected && (
-            <p>
-              {t('organizer.youtube.status.paused')} <SettingsLink />
-            </p>
-          )}
-        </div>
-        {status === 'queued' && (
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-            {t('organizer.youtube.cancel')}
-          </Button>
+      <PublishWorking
+        {...panel}
+        status={status}
+        message={
+          status === 'queued'
+            ? t(youtube.error ? 'organizer.youtube.status.retrying' : 'organizer.youtube.status.queued')
+            : finishing
+              ? t('organizer.youtube.status.finishing')
+              : percent === null
+                ? t('organizer.youtube.status.uploadingNoSize')
+                : t('organizer.youtube.status.uploading', { percent })
+        }
+        percent={status === 'uploading' && !finishing ? percent : null}
+        notes={(
+          <>
+            {status === 'queued' && youtube.error && (YOUTUBE_WAIT_ERRORS as readonly string[]).includes(youtube.error) && (
+              <p>{t(youtubeErrorKey(youtube.error))}</p>
+            )}
+            {!connected && (
+              <p>
+                {t('organizer.youtube.status.paused')} <SettingsLink />
+              </p>
+            )}
+          </>
         )}
-      </div>
+        cancel={status === 'queued' ? { label: t('organizer.youtube.cancel'), onClick: onCancel, disabled: busy } : undefined}
+      />
     )
   }
 
   if (status === 'published') {
     const scheduled = isYoutubeScheduled(youtube)
     return (
-      <div role="group" aria-label={t('organizer.youtube.panel.title')} className={shell('plain')} data-youtube-status={status}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 space-y-0.5">
-            <p className="flex items-center gap-1.5 font-medium text-ink-primary">
-              <CheckCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              {scheduled
-                ? t('organizer.youtube.status.scheduled', { when: formatDateTime(youtube.publish_at, language) })
-                : t('organizer.youtube.status.published')}
-            </p>
-            {youtube.privacy && (
-              <p>{t('organizer.youtube.status.privacy', { privacy: t(PRIVACY_LABELS[youtube.privacy]) })}</p>
-            )}
-          </div>
-          {videoUrl && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              leftIcon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={openVideo}
-            >
-              {t('organizer.youtube.open')}
-            </Button>
-          )}
-        </div>
-      </div>
+      <PublishDone
+        {...panel}
+        status={status}
+        title={
+          scheduled
+            ? t('organizer.youtube.status.scheduled', { when: formatDateTime(youtube.publish_at, language) })
+            : t('organizer.youtube.status.published')
+        }
+        details={youtube.privacy && (
+          <p>{t('organizer.youtube.status.privacy', { privacy: t(PRIVACY_LABELS[youtube.privacy]) })}</p>
+        )}
+        open={videoUrl ? { label: t('organizer.youtube.open'), onClick: openVideo } : undefined}
+      />
     )
   }
 
   if (status === 'failed') {
     return (
-      <div role="alert" aria-label={t('organizer.youtube.panel.title')} className={shell('danger')} data-youtube-status={status}>
-        <div className="space-y-0.5">
-          <p className="flex items-center gap-1.5 font-medium">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {t('organizer.youtube.failed')}
-          </p>
-          <p>{t(youtubeErrorKey(youtube.error))}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onRetry}>
-            {t('organizer.youtube.retry')}
-          </Button>
-          <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-            {t('organizer.youtube.cancel')}
-          </Button>
-        </div>
-      </div>
+      <PublishFailed
+        {...panel}
+        status={status}
+        title={t('organizer.youtube.failed')}
+        message={t(youtubeErrorKey(youtube.error))}
+        retry={{ label: t('organizer.youtube.retry'), onClick: onRetry, disabled: busy }}
+        cancel={{ label: t('organizer.youtube.cancel'), onClick: onCancel, disabled: busy }}
+      />
     )
   }
 
   if (status === 'unknown') {
     return (
-      <div role="alert" aria-label={t('organizer.youtube.panel.title')} className={shell('danger')} data-youtube-status={status}>
-        <p>{t('organizer.youtube.unknown.text')}</p>
-        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onRetry}>
-          {t('organizer.youtube.unknown.retry')}
-        </Button>
-      </div>
+      <PublishUnknown
+        {...panel}
+        status={status}
+        message={t('organizer.youtube.unknown.text')}
+        retry={{ label: t('organizer.youtube.unknown.retry'), onClick: onRetry, disabled: busy }}
+      />
     )
   }
 
@@ -241,7 +203,7 @@ export function YoutubePublishPanel({
   ].filter(Boolean)
 
   return (
-    <div role="group" aria-label={t('organizer.youtube.panel.title')} className={shell('plain')} data-youtube-status="idle">
+    <PublishShell {...panel} status="idle">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div id={hintId} className="min-w-0 flex-1 space-y-0.5">
           {hints.length === 0 ? (
@@ -322,6 +284,6 @@ export function YoutubePublishPanel({
       >
         <p className="text-xs text-ink-secondary">{t('organizer.youtube.confirm.text')}</p>
       </Modal>
-    </div>
+    </PublishShell>
   )
 }

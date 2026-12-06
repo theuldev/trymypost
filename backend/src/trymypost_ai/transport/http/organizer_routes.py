@@ -6,6 +6,7 @@ and the Drive engine, caption worker and YouTube login it talks to are that acco
 """
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Iterator
@@ -59,19 +60,35 @@ async def ai_provider(
     return await captions.configured_provider(db, worker.load_settings)
 
 
-class PostViews:
-    """What every route that returns a post adds to it: the AI provider (``ai.provider``) and the ``youtube``
-    block (the login and the account's upload job). Both are cheap local lookups that never fail the request."""
+PostDecorator = Callable[[dict], Awaitable[dict]]
+"""Adds one publishing platform's block to a post payload (or to every post of an ``{"items": [...]}`` page)."""
 
-    def __init__(self, db: AsyncSession, provider: str | None, runtime: YoutubeRuntime) -> None:
+
+def youtube_view(db: AsyncSession, runtime: YoutubeRuntime) -> PostDecorator:
+    """The ``youtube`` block: the login and the account's upload job."""
+
+    async def decorate(payload: dict) -> dict:
+        connection = await youtube_engine.connection_state_of(runtime, db)
+        return await service.decorate_with_youtube(db, payload, connection)
+
+    return decorate
+
+
+class PostViews:
+    """What every route that returns a post adds to it: the AI provider (``ai.provider``) and one block per
+    publishing platform (``youtube``: the login and the account's upload job). All are cheap local lookups that
+    never fail the request."""
+
+    def __init__(self, db: AsyncSession, provider: str | None, decorators: Sequence[PostDecorator]) -> None:
         self._db = db
         self._provider = provider
-        self._runtime = runtime
+        self._decorators = tuple(decorators)
 
     async def apply(self, payload: dict) -> dict:
         service.with_ai_provider(payload, self._provider)
-        connection = await youtube_engine.connection_state_of(self._runtime, self._db)
-        return await service.decorate_with_youtube(self._db, payload, connection)
+        for decorate in self._decorators:
+            payload = await decorate(payload)
+        return payload
 
 
 async def post_views(
@@ -79,7 +96,7 @@ async def post_views(
     provider: str | None = Depends(ai_provider),
     runtime: YoutubeRuntime = Depends(get_youtube_runtime),
 ) -> PostViews:
-    return PostViews(db, provider, runtime)
+    return PostViews(db, provider, [youtube_view(db, runtime)])
 
 
 def _queue_moves(post: dict, engine: DriveSyncEngine) -> dict:
