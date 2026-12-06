@@ -31,6 +31,13 @@ export const organizerApi = {
   createPost: (input: CreatePostInput) => api.post<OrganizerPost>('/organizer/posts', input),
   updatePost: (id: string, input: UpdatePostInput) => api.patch<OrganizerPost>(postPath(id), input),
   deletePost: (id: string) => api.delete<void>(postPath(id)),
+  /** Gives the post a cover picture, or replaces it (413 `cover_too_large`, 422 `cover_not_an_image`). */
+  setCover: (id: string, file: File) => {
+    const data = new FormData()
+    data.append('file', file)
+    return api.put<OrganizerPost>(`${postPath(id)}/cover`, data)
+  },
+  removeCover: (id: string) => api.delete<OrganizerPost>(`${postPath(id)}/cover`),
   changeStatus: (id: string, input: StatusChangeInput) =>
     api.patch<OrganizerPost>(`${postPath(id)}/status`, input),
   /** Queues the AI captions of one post (202), or returns the post as it is when a job already runs (200). */

@@ -6,21 +6,24 @@ and the Drive engine, caption worker and YouTube login it talks to are that acco
 """
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Iterator
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trymypost_ai.application.organizer import captions, drive_moves, service, youtube_engine
+from trymypost_ai.application.organizer import captions, covers, drive_moves, service, youtube_engine
 from trymypost_ai.application.organizer.captions import CaptionEngine, get_caption_engine
+from trymypost_ai.application.organizer.covers import CoverStore, get_cover_store
 from trymypost_ai.application.organizer.drive_engine import DriveSyncEngine, get_drive_engine
 from trymypost_ai.application.organizer.service import AssignmentInput
 from trymypost_ai.application.organizer.youtube_engine import YoutubeEngine, get_youtube_engine
 from trymypost_ai.application.organizer.youtube_runtime import YoutubeRuntime, get_youtube_runtime
 from trymypost_ai.infrastructure.db.session import get_db
+from trymypost_ai.infrastructure.db.tenancy import require_current_user_id
 from trymypost_ai.transport.http.schemas.drive import DriveSyncStatusOut
 from trymypost_ai.transport.http.schemas.organizer import (
     ApplyBody,
@@ -191,10 +194,12 @@ async def delete_post(
     post_id: str,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    store: CoverStore = Depends(get_cover_store),
 ):
     with _http_errors():
         await service.delete_post(db, post_id)
     await engine.forget_thumbnail(post_id)
+    await asyncio.to_thread(store.remove, require_current_user_id(), post_id)
     return Response(status_code=204)
 
 
@@ -216,20 +221,65 @@ async def get_thumbnail(
     post_id: str,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    store: CoverStore = Depends(get_cover_store),
 ):
-    """Serve the cached Drive thumbnail; fetch it once more if the cache lost it."""
+    """Serve the post's picture: the cover the person uploaded, else the cached Drive thumbnail (fetched once
+    more if the cache lost it)."""
     with _http_errors():
         post = await service.get_post(db, post_id)  # 404 unless the post is this account's
-    content = await engine.read_thumbnail(post_id)
+    content = None
+    if post["has_cover"]:
+        content = await asyncio.to_thread(store.read, require_current_user_id(), post_id)
+    if content is None:
+        content = await engine.read_thumbnail(post_id)
     if content is None and post["drive_file_id"]:
         content = await engine.refetch_thumbnail(post_id)
     if content is None:
         raise HTTPException(404, "no_thumbnail")
     return Response(
         content=content,
-        media_type="image/jpeg",
+        media_type=covers.MEDIA_TYPE,
         headers={"Cache-Control": "private, max-age=300"},
     )
+
+
+@router.put("/posts/{post_id}/cover", response_model=PostOut)
+async def set_cover(
+    post_id: str,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    store: CoverStore = Depends(get_cover_store),
+    views: PostViews = Depends(post_views),
+):
+    """Give the post a cover picture (or replace it): any raster image up to 8 MB, stored as a JPEG of at most
+    1280 px. 413 `cover_too_large`, 422 `cover_not_an_image`."""
+    with _http_errors():
+        await service.get_post(db, post_id)  # 404 unless the post is this account's, before anything is read
+    content = await file.read(covers.MAX_UPLOAD_BYTES + 1)
+    if len(content) > covers.MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "cover_too_large")
+    try:
+        jpeg = await asyncio.to_thread(covers.prepare_cover, content)
+    except ValueError:
+        raise HTTPException(422, "cover_not_an_image") from None
+    await asyncio.to_thread(store.write, require_current_user_id(), post_id, jpeg)
+    with _http_errors():
+        post = await service.set_cover(db, post_id)
+    return await views.apply(post)
+
+
+@router.delete("/posts/{post_id}/cover", response_model=PostOut)
+async def remove_cover(
+    post_id: str,
+    db: AsyncSession = Depends(get_db),
+    store: CoverStore = Depends(get_cover_store),
+    views: PostViews = Depends(post_views),
+):
+    """Take the cover off the post (the Drive thumbnail, if it has one, shows again). A repeat changes nothing."""
+    with _http_errors():
+        post = await service.clear_cover(db, post_id)
+    await asyncio.to_thread(store.remove, require_current_user_id(), post_id)
+    return await views.apply(post)
 
 
 @router.post("/posts/{post_id}/drive/retry", response_model=PostOut)

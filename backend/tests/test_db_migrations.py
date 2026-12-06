@@ -8,7 +8,7 @@ import sys
 
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
-HEAD_REVISION = "0010_drive_posted_subfolders"
+HEAD_REVISION = "0011_post_cover"
 
 
 def test_alembic_resources_resolve_from_source_and_frozen_bundle_roots() -> None:

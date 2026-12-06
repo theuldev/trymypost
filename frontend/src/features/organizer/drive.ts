@@ -103,8 +103,8 @@ export const driveApi = {
  * Full API path of the cached thumbnail, for `useAuthenticatedMedia` (which resolves static media paths and
  * does not add the `/api/v1` prefix the way `api.get` does).
  */
-export const postThumbnailPath = (postId: string) =>
-  `/api/v1/organizer/posts/${encodeURIComponent(postId)}/thumbnail`
+export const postThumbnailPath = (postId: string, version?: string | null) =>
+  `/api/v1/organizer/posts/${encodeURIComponent(postId)}/thumbnail${version ? `?v=${encodeURIComponent(version)}` : ''}`
 
 /** Opens the file in Drive's own viewer. Needs the opener allow-list entry for drive.google.com/file/d/*. */
 export const driveFileUrl = (driveFileId: string) =>

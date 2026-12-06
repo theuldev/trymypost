@@ -311,6 +311,12 @@ def serialize_youtube(post: ContentPost) -> dict[str, Any]:
     }
 
 
+def _thumbnail_version(post: ContentPost) -> str | None:
+    """Changes whenever the picture shown for the post does, so a client can tell its copy is stale."""
+    stamps = [utc(moment) for moment in (post.cover_set_at, post.thumb_cached_at) if moment is not None]
+    return iso(max(stamps)) if stamps else None
+
+
 def serialize_post(post: ContentPost) -> dict[str, Any]:
     readiness = rules.derive_readiness(_states(post))
     return {
@@ -325,7 +331,9 @@ def serialize_post(post: ContentPost) -> dict[str, Any]:
         "duration_ms": post.duration_ms,
         "width": post.width,
         "height": post.height,
-        "has_thumbnail": post.thumb_cached_at is not None,
+        "has_thumbnail": post.thumb_cached_at is not None or post.cover_set_at is not None,
+        "has_cover": post.cover_set_at is not None,
+        "thumbnail_version": _thumbnail_version(post),
         "scheduled_at": iso(post.scheduled_at),
         "posted_at": iso(post.posted_at),
         "sync_state": post.sync_state,
@@ -532,6 +540,26 @@ async def update_post(db: AsyncSession, post_id: str, fields: dict[str, Any]) ->
     _recompute(post)
     await drive_queue.on_status_change(db, post, previous)
     await db.commit()
+    return serialize_post(post)
+
+
+async def set_cover(db: AsyncSession, post_id: str) -> dict[str, Any]:
+    """Record that the post has a cover now (the picture itself is stored by the caller, see ``covers``)."""
+    post = await _load_post(db, post_id)
+    now = now_utc()
+    post.cover_set_at = now
+    post.updated_at = now
+    await db.commit()
+    return serialize_post(post)
+
+
+async def clear_cover(db: AsyncSession, post_id: str) -> dict[str, Any]:
+    """Record that the post has no cover. A post without one is returned as it is."""
+    post = await _load_post(db, post_id)
+    if post.cover_set_at is not None:
+        post.cover_set_at = None
+        post.updated_at = now_utc()
+        await db.commit()
     return serialize_post(post)
 
 

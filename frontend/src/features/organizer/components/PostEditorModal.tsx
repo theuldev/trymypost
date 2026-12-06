@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FolderOpen, Plus, RefreshCw } from '@/components/ui/icons'
-import { Button, Input, Modal, Textarea } from '@/components/ui'
+import { Button, DateTimePicker, Input, Modal, Textarea } from '@/components/ui'
 import { useTranslation } from '../i18nRuntime'
 import { organizerApi } from '../api'
 import { driveFileUrl } from '../drive'
@@ -11,7 +11,9 @@ import {
   useGenerateCaptions,
   useOrganizerPost,
   useRemoveChannel,
+  useRemoveCover,
   useSaveChannel,
+  useSetCover,
   useUpdatePost,
   useYoutubeCancel,
   useYoutubePublish,
@@ -28,6 +30,7 @@ import {
 } from '../types'
 import { AiCaptionsControl } from './ai/AiCaptionsControl'
 import { ChannelEditor } from './ChannelEditor'
+import { CoverField } from './CoverField'
 import { DriveSyncNotice } from './DriveSyncNotice'
 import { PostStatusBadge, SyncStateBadge } from './PostStatusBadge'
 import { PostThumbnail } from './PostThumbnail'
@@ -93,6 +96,8 @@ function PostEditorForm({ post, onClose }: { post: OrganizerPost; onClose: () =>
   const youtubePublish = useYoutubePublish()
   const youtubeCancel = useYoutubeCancel()
   const youtubeRetry = useYoutubeRetry()
+  const setCover = useSetCover()
+  const removeCover = useRemoveCover()
   const fromDrive = post.source === 'drive'
 
   // `undefined` means "show the server value", so a refetch never overwrites what is being typed.
@@ -195,6 +200,15 @@ function PostEditorForm({ post, onClose }: { post: OrganizerPost; onClose: () =>
         </div>
       )}
 
+      <CoverField
+        label={t('organizer.create.cover')}
+        compact={post.has_thumbnail}
+        post={post}
+        onFile={(file) => setCover.mutate({ id: post.id, file })}
+        onRemoveStored={() => removeCover.mutate(post.id)}
+        busy={busy || setCover.isPending || removeCover.isPending}
+      />
+
       <div className="space-y-3">
         <Input
           label={t('organizer.editor.fileName')}
@@ -220,12 +234,12 @@ function PostEditorForm({ post, onClose }: { post: OrganizerPost; onClose: () =>
       <section aria-label={t('organizer.editor.scheduleSection')}>
         <SectionTitle>{t('organizer.editor.scheduleSection')}</SectionTitle>
         <div className="flex flex-wrap items-end gap-2">
-          <Input
-            type="datetime-local"
-            aria-label={t('organizer.editor.scheduleAt')}
+          <DateTimePicker
+            ariaLabel={t('organizer.editor.scheduleAt')}
             value={scheduleValue}
             onChange={setScheduleDraft}
-            className="w-56"
+            clearable={false}
+            className="w-64"
           />
           <Button size="sm" disabled={!scheduleIso || busy} onClick={schedule}>
             {t('organizer.editor.schedule')}

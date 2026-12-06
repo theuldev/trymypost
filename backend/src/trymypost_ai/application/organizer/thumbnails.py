@@ -68,8 +68,9 @@ def thumbnail_path(cache_dir: Path | str, post_id: str) -> Path:
     return path
 
 
-def encode_jpeg(content: bytes) -> bytes:
-    """Re-encode any raster image as a bounded JPEG; ``ValueError`` if it is not an image."""
+def encode_jpeg(content: bytes, max_edge: int = MAX_EDGE_PIXELS) -> bytes:
+    """Re-encode any raster image as a JPEG whose longest side is at most ``max_edge`` pixels (never
+    enlarged); ``ValueError`` if it is not an image."""
     try:
         with Image.open(io.BytesIO(content)) as image:
             width, height = image.size
@@ -83,7 +84,7 @@ def encode_jpeg(content: bytes) -> bytes:
                 picture = flattened
             else:
                 picture = image.convert("RGB")
-            picture.thumbnail((MAX_EDGE_PIXELS, MAX_EDGE_PIXELS))
+            picture.thumbnail((max_edge, max_edge))
             output = io.BytesIO()
             picture.save(output, format="JPEG", quality=JPEG_QUALITY, optimize=True)
             return output.getvalue()
@@ -93,7 +94,7 @@ def encode_jpeg(content: bytes) -> bytes:
         raise ValueError("thumbnail is not a readable image") from None
 
 
-def _write_atomic(path: Path, data: bytes) -> None:
+def write_atomic(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.stem}.{uuid.uuid4().hex}.tmp")
     try:
@@ -136,7 +137,7 @@ async def download_thumbnail(
     try:
         fetched = await client.fetch_thumbnail(job.link, MAX_THUMBNAIL_BYTES)
         data = await asyncio.to_thread(encode_jpeg, fetched.content)
-        await asyncio.to_thread(_write_atomic, thumbnail_path(cache_dir, job.post_id), data)
+        await asyncio.to_thread(write_atomic, thumbnail_path(cache_dir, job.post_id), data)
         return True
     except DriveAuthError:
         raise

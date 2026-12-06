@@ -130,6 +130,7 @@ the desktop repository). It is ported to the web in stages; each stage has its o
 | S8–S9 | Instagram Reels publishing (Instagram API with Instagram Login, signed temporary video URL), backend then UI | planned |
 | S10 | New YouTube features (cover from a video frame, optional revoke on disconnect, default playlist) | planned |
 | S11 | Instagram against a real account, docs | planned |
+| S12 | Post cover picture (upload on create, replace and remove in the editor; migration `0011`, files under `<data>/organizer/covers/<user id>/`, never the thumbnail cache) and the `DateTimePicker` (calendar popover + time, replaces the native `datetime-local` in the create dialog, the editor and the reschedule dialog) | **done** — not yet used when publishing (YouTube `thumbnails.set`, Instagram cover) |
 
 **S2 — what changed from the desktop code**
 

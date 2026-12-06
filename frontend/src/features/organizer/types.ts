@@ -129,6 +129,10 @@ export interface OrganizerPost {
   width: number | null
   height: number | null
   has_thumbnail: boolean
+  /** A picture the person uploaded for the post (it is also what `has_thumbnail` then serves). */
+  has_cover: boolean
+  /** Changes whenever the picture shown for the post does; part of the thumbnail request so a copy is never stale. */
+  thumbnail_version: string | null
   /** Post-level schedule. A channel's own `scheduled_at` takes precedence for that channel. */
   scheduled_at: string | null
   /** Latest `posted_at` among channels once every channel is posted, otherwise null. */

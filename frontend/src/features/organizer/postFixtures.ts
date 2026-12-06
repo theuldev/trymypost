@@ -63,6 +63,8 @@ export function makePost(overrides: Partial<OrganizerPost> = {}): OrganizerPost 
     width: null,
     height: null,
     has_thumbnail: false,
+    has_cover: false,
+    thumbnail_version: null,
     scheduled_at: null,
     posted_at: null,
     sync_state: 'ok',
