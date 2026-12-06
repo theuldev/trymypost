@@ -29,6 +29,11 @@ import type {
 import { useUIStore } from "@/store";
 import { useTranslation } from "@/i18n";
 import { GmailConnectionSettings } from "@/features/settings/components/GmailConnectionSettings";
+import { SlotsEditor } from '@/features/organizer/components/SlotsEditor';
+import { DriveSettings } from '@/features/organizer/components/drive/DriveSettings';
+import { AiSettings } from '@/features/organizer/components/ai/AiSettings';
+import { YoutubeSettings } from '@/features/organizer/components/youtube/YoutubeSettings';
+import { ReminderSettings } from '@/features/organizer/components/ReminderSettings';
 import { CandidateProfileSettings } from "@/features/settings/components/CandidateProfileSettings";
 import { getProviderReadiness } from "@/features/settings/providerReadiness";
 import { VideoSettings } from '@/features/business/VideoSettings';
@@ -137,7 +142,7 @@ export function SettingsPage() {
 
   const navigate = useNavigate();
   const { section } = useParams<{ section: string }>();
-  const settingsSections = ["providers", "resume", ...(appMode === "personal" ? ["email"] : []), "video", "guidelines", "appearance", "about"];
+  const settingsSections = ["providers", "resume", ...(appMode === "personal" ? ["email"] : []), ...(appMode === "business" ? ["organizer"] : []), "video", "guidelines", "appearance", "about"];
   const activeSection: string = section && settingsSections.includes(section) ? section : "providers";
 
   useEffect(() => {
@@ -626,6 +631,17 @@ export function SettingsPage() {
           }
 
           {activeSection === 'video' && <VideoSettings onDirtyChange={setVideoDirty} />}
+
+          {/* Each organizer block saves itself, so this section has no page-level Save button. */}
+          {activeSection === 'organizer' && (
+            <div className="space-y-8">
+              <SlotsEditor />
+              <DriveSettings />
+              <AiSettings />
+              <YoutubeSettings />
+              <ReminderSettings />
+            </div>
+          )}
 
           {activeSection === 'appearance' &&
           <section className="space-y-4 border-t border-surface-200 pt-6 dark:border-border-subtle">

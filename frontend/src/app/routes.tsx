@@ -9,6 +9,7 @@ const BusinessHomePage = lazy(() => import('@/features/business/BusinessHomePage
 const CompanyProfilePage = lazy(() => import('@/features/business/CompanyProfilePage').then((m) => ({ default: m.CompanyProfilePage })));
 const VideoUploadPage = lazy(() => import('@/features/business/VideoUploadPage').then((m) => ({ default: m.VideoUploadPage })));
 const VideoKitPage = lazy(() => import('@/features/business/VideoKitPage').then((m) => ({ default: m.VideoKitPage })));
+const OrganizerPage = lazy(() => import('@/features/organizer/pages/OrganizerPage').then((m) => ({ default: m.OrganizerPage })));
 
 const PlaygroundPage = lazy(() =>
   import("@/features/playground/pages/PlaygroundPage").then((module) => ({ default: module.PlaygroundPage })),
@@ -98,6 +99,7 @@ export function AppRoutes({ withLayout = true }: { withLayout?: boolean }) {
         <Route path="/business/create" element={<VideoUploadPage />} />
         <Route path="/business/history" element={<BusinessHomePage history />} />
         <Route path="/business/kits/:id" element={<VideoKitPage />} />
+        <Route path="/business/posts" element={<OrganizerPage />} />
         <Route path="/playground" element={<PlaygroundPage />} />
         <Route path="/playground/results" element={<PlaygroundResultsPage />} />
 

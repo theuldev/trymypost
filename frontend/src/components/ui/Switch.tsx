@@ -4,6 +4,8 @@ import { cn } from '@/utils/cn'
 export interface SwitchProps {
   label?: string
   description?: string
+  /** Accessible name when there is no visible `label` (for example a settings row title). */
+  ariaLabel?: string
   checked: boolean
   onChange: (checked: boolean) => void
   id?: string
@@ -16,7 +18,8 @@ export function Switch({
   checked,
   onChange,
   id,
-  disabled
+  disabled,
+  ariaLabel
 }: SwitchProps) {
   const generatedId = useId().replaceAll(':', '')
   const switchId = id || `switch-${generatedId}`
@@ -27,6 +30,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label ? undefined : ariaLabel}
         aria-labelledby={label ? `${switchId}-label` : undefined}
         aria-describedby={description ? `${switchId}-description` : undefined}
         id={switchId}

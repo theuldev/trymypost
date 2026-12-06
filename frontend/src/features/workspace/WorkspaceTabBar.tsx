@@ -8,7 +8,8 @@ import { tabLocation, type Workspace, type WorkspaceTab } from './workspaceStore
 
 const titles = [
   ['/business/company-profile', 'sidebar.companyProfile'], ['/business/create', 'sidebar.businessCreate'],
-  ['/business/history', 'sidebar.businessHistory'], ['/business/kits', 'sidebar.businessCreate'], ['/business', 'sidebar.businessHome'],
+  ['/business/history', 'sidebar.businessHistory'], ['/business/posts', 'sidebar.businessPosts'],
+  ['/business/kits', 'sidebar.businessCreate'], ['/business', 'sidebar.businessHome'],
   ['/emails/history', 'sidebar.emailHistory'], ['/job-analysis/history', 'sidebar.jobAnalysisHistory'],
   ['/job-analysis', 'sidebar.jobAnalysis'], ['/resume-evaluation', 'sidebar.resumeEvaluation'],
   ['/tools/code-image', 'sidebar.codeImage'], ['/emails', 'sidebar.emailGeneration'], ['/topics', 'sidebar.topics'],

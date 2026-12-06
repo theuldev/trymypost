@@ -31,6 +31,8 @@ interface Toast {
   type: 'success' | 'error' | 'warning' | 'info'
   message: string
   duration?: number
+  /** Optional button after the message (for example "Undo"). The toast closes once it has run. */
+  action?: { label: string; onClick: () => void }
 }
 
 export const useUIStore = create<UIState>()(

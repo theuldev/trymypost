@@ -1,0 +1,80 @@
+import type { TranslationDict } from '@/i18n'
+
+// Strings for the AI captions of organizer posts: the editor button, the "AI-generated" chip, the list badge, the
+// stored failure reasons and the settings block. They load with the organizer dictionaries (see i18nRuntime.ts),
+// not with the initial bundle, and the always-mounted background must never import this file.
+// The endpoint errors and the "why not" reasons (`ai_not_configured`, `ai_not_a_short`, ...) live in `i18n.ts`
+// as `organizer.error.*`, because every organizer request reports its errors through that prefix.
+export const organizerAiDict: TranslationDict = {
+  'pt-BR': {
+    'organizer.ai.generate': 'Gerar com IA',
+    'organizer.ai.retry': 'Tentar de novo',
+    'organizer.ai.generating': 'Gerando…',
+    'organizer.ai.hint': 'Preenche os campos em branco e refaz os que ainda estão como "Gerado por IA". O que você escreveu ou editou não é alterado.',
+    'organizer.ai.working': 'A IA está escrevendo o título, as legendas e as hashtags. Pode levar alguns minutos, e você pode fechar esta janela.',
+    'organizer.ai.workingFrames': 'Na primeira vez, o modelo de fala é baixado.',
+    'organizer.ai.failed': 'Não foi possível gerar as legendas.',
+    'organizer.ai.chip': 'Gerado por IA',
+    'organizer.ai.queued': 'Gerando as legendas. Você pode continuar usando o app.',
+    'organizer.ai.badge.generating': 'Gerando legendas…',
+    'organizer.ai.badge.failed': 'Falha ao gerar legendas',
+
+    'organizer.ai.err.ai_video_invalid': 'O arquivo não é um vídeo MP4 ou MOV válido.',
+    'organizer.ai.err.ai_media_forbidden': 'O Google Drive não deixa baixar este arquivo. Peça ao dono para liberar o download.',
+    'organizer.ai.err.ai_file_missing': 'O vídeo não está mais no Drive.',
+    'organizer.ai.err.ai_drive_unavailable': 'Não foi possível baixar o vídeo do Drive agora. Tente de novo em instantes.',
+    'organizer.ai.err.provider_rate_limited': 'O provedor de IA atingiu o limite de uso. Tente de novo em alguns minutos.',
+    'organizer.ai.err.provider_unavailable': 'O provedor de IA não respondeu. Tente de novo em instantes.',
+    'organizer.ai.err.provider_rejected': 'O provedor de IA recusou o pedido. Se o modelo escolhido não aceitar imagens, troque por um modelo com visão em Configurações.',
+    'organizer.ai.err.operation_failed': 'Algo deu errado ao gerar as legendas.',
+
+    'organizer.ai.settings.title': 'Legendas com IA',
+    'organizer.ai.settings.description': 'Escreve o título, a legenda e as hashtags dos vídeos curtos com o provedor de IA configurado.',
+    'organizer.ai.settings.auto': 'Gerar legendas automaticamente',
+    'organizer.ai.settings.autoHint': 'Quando chega um vídeo curto novo do Drive, a IA preenche os campos em branco. Desligado por padrão; o botão "Gerar com IA" de cada post funciona de qualquer jeito.',
+    'organizer.ai.settings.privacyTitle': 'O que acontece com o vídeo',
+    'organizer.ai.settings.loading': 'Carregando…',
+    'organizer.ai.settings.loadFailed': 'Não foi possível carregar as configurações de legendas com IA.',
+    'organizer.ai.err.ai_speech_unavailable': 'Não foi possível preparar a transcrição da fala. Confira a conexão com a internet (o modelo de fala é baixado uma vez) e tente de novo.',
+    'organizer.ai.settings.needsProvider': 'Configure um provedor de IA com chave e modelo em Configurações > Provedores e IA para gerar legendas.',
+    'organizer.ai.settings.privacyFrames': 'O servidor baixa o vídeo para uma pasta temporária, extrai uma imagem com alguns quadros e a transcrição da fala (feita no próprio servidor; o modelo de fala, de cerca de 150 MB, é baixado uma vez) e envia só a imagem e o texto ao provedor {provider}, com a chave configurada em Configurações > Provedores e IA. O modelo escolhido precisa aceitar imagens. Só vídeos curtos de até 3 minutos e 250 MB. O arquivo temporário é apagado ao terminar.',
+    'organizer.ai.settings.privacyGoogle': 'O vídeo é baixado para uma pasta temporária do servidor e enviado ao Google Gemini, com a chave configurada em Configurações > Provedores e IA. Só vídeos curtos de até 3 minutos e 250 MB. O arquivo temporário é apagado ao terminar.',
+    'organizer.ai.settings.privacyUnknown': 'O vídeo é baixado para uma pasta temporária do servidor e analisado pelo provedor de IA configurado em Configurações > Provedores e IA. O Google Gemini recebe o vídeo; os outros provedores recebem só uma imagem com alguns quadros e a transcrição da fala, feita no servidor. Só vídeos curtos de até 3 minutos e 250 MB. O arquivo temporário é apagado ao terminar.',
+  },
+  'en-US': {
+    'organizer.ai.generate': 'Generate with AI',
+    'organizer.ai.retry': 'Try again',
+    'organizer.ai.generating': 'Generating…',
+    'organizer.ai.hint': 'Fills in the blank fields and redoes the ones still marked "AI-generated". Anything you wrote or edited stays as it is.',
+    'organizer.ai.working': 'The AI is writing the title, captions and hashtags. This can take a few minutes, and you can close this window.',
+    'organizer.ai.workingFrames': 'The first time, the speech model is downloaded.',
+    'organizer.ai.failed': 'Could not generate the captions.',
+    'organizer.ai.chip': 'AI-generated',
+    'organizer.ai.queued': 'Generating the captions. You can keep using the app.',
+    'organizer.ai.badge.generating': 'Generating captions…',
+    'organizer.ai.badge.failed': 'Caption generation failed',
+
+    'organizer.ai.err.ai_video_invalid': 'The file is not a valid MP4 or MOV video.',
+    'organizer.ai.err.ai_media_forbidden': 'Google Drive does not allow downloading this file. Ask its owner to allow downloads.',
+    'organizer.ai.err.ai_file_missing': 'The video is no longer in Drive.',
+    'organizer.ai.err.ai_drive_unavailable': 'The video could not be downloaded from Drive right now. Try again in a moment.',
+    'organizer.ai.err.provider_rate_limited': 'The AI provider reached its usage limit. Try again in a few minutes.',
+    'organizer.ai.err.provider_unavailable': 'The AI provider did not respond. Try again in a moment.',
+    'organizer.ai.err.provider_rejected': 'The AI provider refused the request. If the chosen model does not accept images, switch to a model with vision in Settings.',
+    'organizer.ai.err.operation_failed': 'Something went wrong while generating the captions.',
+
+    'organizer.ai.settings.title': 'AI captions',
+    'organizer.ai.settings.description': 'Writes the title, caption and hashtags of short videos with the configured AI provider.',
+    'organizer.ai.settings.auto': 'Generate captions automatically',
+    'organizer.ai.settings.autoHint': 'When a new short video arrives from Drive, the AI fills in the blank fields. Off by default; the "Generate with AI" button on each post works either way.',
+    'organizer.ai.settings.privacyTitle': 'What happens to the video',
+    'organizer.ai.settings.loading': 'Loading…',
+    'organizer.ai.settings.loadFailed': 'Could not load the AI captions settings.',
+    'organizer.ai.err.ai_speech_unavailable': 'Could not prepare the speech transcript. Check your internet connection (the speech model is downloaded once) and try again.',
+    'organizer.ai.settings.needsProvider': 'Set up an AI provider with a key and a model in Settings > Providers and AI to generate captions.',
+    'organizer.ai.settings.privacyFrames': 'The server downloads the video to a temporary folder, extracts one image with a few frames and the transcript of the speech (made on the server itself; the speech model, about 150 MB, is downloaded once) and sends only the image and the text to the {provider} provider, using the key set in Settings > Providers and AI. The chosen model must accept images. Only short videos of up to 3 minutes and 250 MB. The temporary file is deleted when it finishes.',
+    'organizer.ai.settings.privacyGoogle': 'The video is downloaded to a temporary folder on the server and sent to Google Gemini, using the key set in Settings > Providers and AI. Only short videos of up to 3 minutes and 250 MB. The temporary file is deleted when it finishes.',
+    'organizer.ai.settings.privacyUnknown': 'The video is downloaded to a temporary folder on the server and analyzed by the AI provider set in Settings > Providers and AI. Google Gemini receives the video; the other providers receive only one image with a few frames and the transcript of the speech, made on the server. Only short videos of up to 3 minutes and 250 MB. The temporary file is deleted when it finishes.',
+  },
+}
+
