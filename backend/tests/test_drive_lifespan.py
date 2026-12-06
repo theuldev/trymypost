@@ -41,21 +41,29 @@ async def _run_lifespan(http_app, events: list[str]) -> None:
         events.append("application.serve")
 
 
-def test_lifespan_starts_the_drive_loops_and_always_shuts_them_down(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_lifespan_starts_the_drive_and_caption_loops_and_always_shuts_them_down(monkeypatch: pytest.MonkeyPatch) -> None:
     http_app = _http_app_module()
     events: list[str] = []
     _stub_lifecycle(monkeypatch, http_app, events)
 
-    class StubRuntime:
-        async def start_loops(self) -> int:
-            events.append("drive.start_loops")
-            return 0
+    def runtime(name: str):
+        class StubRuntime:
+            async def start_loops(self) -> int:
+                events.append(f"{name}.start_loops")
+                return 0
 
-    async def shutdown() -> None:
+        return StubRuntime()
+
+    async def shutdown_drive() -> None:
         events.append("drive.shutdown")
 
-    monkeypatch.setattr(http_app, "get_drive_runtime", lambda: StubRuntime())
-    monkeypatch.setattr(http_app, "shutdown_drive_runtime", shutdown)
+    async def shutdown_captions() -> None:
+        events.append("captions.shutdown")
+
+    monkeypatch.setattr(http_app, "get_drive_runtime", lambda: runtime("drive"))
+    monkeypatch.setattr(http_app, "get_caption_runtime", lambda: runtime("captions"))
+    monkeypatch.setattr(http_app, "shutdown_drive_runtime", shutdown_drive)
+    monkeypatch.setattr(http_app, "shutdown_caption_runtime", shutdown_captions)
 
     asyncio.run(_run_lifespan(http_app, events))
 
@@ -63,14 +71,16 @@ def test_lifespan_starts_the_drive_loops_and_always_shuts_them_down(monkeypatch:
         "database.init",
         "runner.start",
         "drive.start_loops",
+        "captions.start_loops",  # after Drive: the workers read their videos from it
         "application.serve",
         "runner.stop",
+        "captions.shutdown",  # before the Drive engines they read from
         "drive.shutdown",  # before the database goes away
         "engine.dispose",
     ]
 
 
-def test_a_failing_shutdown_of_the_drive_runtime_does_not_skip_the_rest(
+def test_a_failing_shutdown_of_the_caption_runtime_does_not_skip_the_rest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     http_app = _http_app_module()
@@ -80,7 +90,7 @@ def test_a_failing_shutdown_of_the_drive_runtime_does_not_skip_the_rest(
     async def shutdown() -> None:
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(http_app, "shutdown_drive_runtime", shutdown)
+    monkeypatch.setattr(http_app, "shutdown_caption_runtime", shutdown)
 
     with pytest.raises(RuntimeError):
         asyncio.run(_run_lifespan(http_app, events))
@@ -114,6 +124,7 @@ def test_the_drive_routes_are_registered_under_the_api_prefix() -> None:
         ("GET", "/api/v1/organizer/sync/status"),
         ("POST", "/api/v1/organizer/sync"),
         ("POST", "/api/v1/organizer/posts/{post_id}/drive/retry"),
+        ("POST", "/api/v1/organizer/posts/{post_id}/captions/generate"),
         ("GET", "/api/v1/organizer/posts/{post_id}/thumbnail"),
     ):
         assert expected in registered

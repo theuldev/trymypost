@@ -122,7 +122,7 @@ the desktop repository). It is ported to the web in stages; each stage has its o
 | --- | --- | --- |
 | S1 | Core backend: posts, per-platform channels (title / description / hashtags), fixed posting slots, calendar occurrences, auto-schedule (preview + apply), assisted manual posting (status changes), settings. Migration `0009_post_organizer` (all 9 organizer tables, already with the AI and YouTube columns). Every table is account-owned (`UserOwned`); singleton rows (settings, Drive state) are one per account. | **done** — `test_organizer_rules/slots/api` (211 tests, 1 skipped) and `test_organizer_tenancy` (23 tests: auth required on every route, posts/slots/settings/scheduling isolated between accounts, same Drive file allowed in two accounts) |
 | S2 | Google Drive: web OAuth (redirect + PKCE + state, per-user credentials via `EncryptedFileCredentialStore`), folder mapping, per-user sync loop, moves on "posted", thumbnails | **done** — see below |
-| S3 | AI captions per platform (per-user queue) | pending |
+| S3 | AI captions per platform (per-user queue) | **done** — see below |
 | S4 | YouTube publishing | pending |
 | S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | pending |
 
@@ -147,5 +147,30 @@ the desktop repository). It is ported to the web in stages; each stage has its o
   `backend/tests/fakes`; the fake gained `POST /files` for folders) and `test_drive_tenancy` (auth on every route,
   per-account connection/engine/cache/loops, callback connects the account that started the flow).
 
-Notes for S3+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
+**S3 — AI captions**
+
+- A short Drive video is downloaded to a per-post temporary folder, checked with ffprobe and sent to the account's
+  configured AI provider; the answer (a title plus a caption and hashtags per platform) is written only into the
+  fields the AI may write: blank ones, and ones it wrote earlier that the person has not edited since
+  (`ai_fields`). Typed text is never replaced. Google gets the whole video (Files API); every other supported
+  provider gets one image with a few frames plus a speech transcript made on the server.
+- Per account, like Drive: `CaptionRuntime` keeps one `CaptionEngine` per account that has a Drive connection. A worker
+  runs its tasks as its owner, refuses to open a database session in any other context, and uses the account's own
+  Drive engine and AI key (settings). All workers take turns at **one shared gate**: only one video is downloaded and
+  captioned at a time on the whole server. The speech model cache is shared (no user data in it).
+- Routes: `POST /organizer/posts/{id}/captions/generate` (202 queued, 200 when already queued or running, 409
+  `ai_not_configured`, 422 with the reason when the post cannot take captions), and every post view now carries
+  `ai.provider` (upper case, `null` when AI is not usable) so the UI can say where a video would be sent. Turning
+  `ai_auto_generate` on wakes the worker.
+- The packaged prompt (`prompts/organizer_captions.yaml`, the Byteswork master prompt with a JSON answer contract) was
+  rebuilt from the transcripts of the lost desktop tree: same size and sections as the original. The NVIDIA provider
+  was added to the chat-model factory (the desktop had it).
+- Non-Google providers transcribe speech with `faster-whisper`, which is **not** a hard dependency (heavy: ctranslate2,
+  model download). Install it on the server to enable that path (`uv pip install faster-whisper`); without it those
+  captions fail with `ai_speech_unavailable`. The Google path does not need it.
+- Tests: ported caption suites (service, engine, frames, video, speech); the provider-routing block that was lost
+  with the desktop tree was rewritten; new `test_captions_tenancy` (owner guard, shared gate, loops, endpoint,
+  isolation). I checked the owner guard and the gate by disabling each: the tests fail.
+
+Notes for S4+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
 work (`use_user`), like the task runner. The `youtube` block of a post is a "not connected" placeholder until S4.

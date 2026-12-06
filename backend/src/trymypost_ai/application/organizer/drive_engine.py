@@ -880,6 +880,7 @@ class DriveRuntime:
         self._engine_options = engine_options
         self._engines: dict[str, DriveSyncEngine] = {}
         self._oauth_manager: GoogleOAuthManager | None = None
+        self._connected_listeners: list[Callable[[str], None]] = []
 
     def _factory(self) -> async_sessionmaker[AsyncSession]:
         if self._session_factory is None:
@@ -904,6 +905,19 @@ class DriveRuntime:
             )
         return self._oauth_manager
 
+    @property
+    def loops_enabled(self) -> bool:
+        return self._loops
+
+    def add_connected_listener(self, listener: Callable[[str], None]) -> None:
+        """Call ``listener(user_id)`` after an account has connected Drive (other workers need Drive)."""
+        if listener not in self._connected_listeners:
+            self._connected_listeners.append(listener)
+
+    def remove_connected_listener(self, listener: Callable[[str], None]) -> None:
+        if listener in self._connected_listeners:
+            self._connected_listeners.remove(listener)
+
     async def _authorized(self, user_id: str, account: AuthorizedAccount) -> None:
         """Called by the OAuth callback (which has no session): persist as the account that asked."""
         with use_user(user_id):
@@ -911,17 +925,26 @@ class DriveRuntime:
             await engine.handle_authorized(account)
             if self._loops:
                 engine.start()
+        for listener in list(self._connected_listeners):
+            try:
+                listener(user_id)
+            except Exception:  # a listener must never fail the connection that was just made
+                logger.warning("a Drive connection listener failed")
 
-    async def start_loops(self) -> int:
-        """Start the polling loop of every account that already has a usable connection."""
-        if not self._loops:
-            return 0
+    async def connected_owners(self) -> list[str]:
+        """The accounts that have a Drive connection Google has not rejected."""
         with use_user(None):  # system context: look across accounts, then act per account
             async with self._factory()() as db:
                 rows = await db.execute(
                     select(DriveConnection.user_id).where(DriveConnection.needs_reconnect.is_(False))
                 )
-                owners = [user_id for (user_id,) in rows.all() if user_id]
+                return [user_id for (user_id,) in rows.all() if user_id]
+
+    async def start_loops(self) -> int:
+        """Start the polling loop of every account that already has a usable connection."""
+        if not self._loops:
+            return 0
+        owners = await self.connected_owners()
         for user_id in owners:
             self.engine_for(user_id).start()
         return len(owners)

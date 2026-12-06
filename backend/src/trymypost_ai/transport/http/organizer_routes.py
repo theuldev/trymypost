@@ -2,8 +2,8 @@
 
 Posts, channels, posting slots, scheduling, settings and the Drive sync controls. Every route runs as the
 signed-in account (see `auth_dependencies.require_user`), so the service layer only ever sees that account's rows,
-and the Drive engine it talks to is that account's own. AI captions and YouTube publishing add their own routes in
-later stages.
+and the Drive engine and caption worker it talks to are that account's own. YouTube publishing adds its own routes
+in a later stage.
 """
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ from typing import Iterator
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trymypost_ai.application.organizer import drive_moves, service
+from trymypost_ai.application.organizer import captions, drive_moves, service
+from trymypost_ai.application.organizer.captions import CaptionEngine, get_caption_engine
 from trymypost_ai.application.organizer.drive_engine import DriveSyncEngine, get_drive_engine
 from trymypost_ai.application.organizer.service import AssignmentInput
 from trymypost_ai.infrastructure.db.session import get_db
@@ -46,6 +47,14 @@ _STATUS_BY_ERROR = (
     (service.Conflict, 409),
     (service.Invalid, 422),
 )
+
+
+async def ai_provider(
+    db: AsyncSession = Depends(get_db), worker: CaptionEngine = Depends(get_caption_engine)
+) -> str | None:
+    """The AI provider captions would use (upper case), ``None`` when AI is not usable: the post views carry
+    it as ``ai.provider`` so the UI can say where a video would be sent. A cheap local check, never fails."""
+    return await captions.configured_provider(db, worker.load_settings)
 
 
 def _queue_moves(post: dict, engine: DriveSyncEngine) -> dict:
@@ -84,12 +93,13 @@ async def list_posts(
     limit: int = Query(default=500, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
+    provider: str | None = Depends(ai_provider),
 ):
     for bound in (scheduled_from, scheduled_to):
         if bound is not None and bound.tzinfo is None:
             raise HTTPException(422, "scheduled_from and scheduled_to must include an offset")
     with _http_errors():
-        return await service.list_posts(
+        page = await service.list_posts(
             db,
             status=status,
             format=format,
@@ -100,25 +110,38 @@ async def list_posts(
             limit=limit,
             offset=offset,
         )
+    return service.with_ai_provider(page, provider)
 
 
 @router.post("/posts", response_model=PostOut, status_code=201)
-async def create_post(body: PostCreate, db: AsyncSession = Depends(get_db)):
+async def create_post(
+    body: PostCreate, db: AsyncSession = Depends(get_db), provider: str | None = Depends(ai_provider)
+):
     with _http_errors():
-        return await service.create_post(db, body.model_dump())
+        post = await service.create_post(db, body.model_dump())
+    return service.with_ai_provider(post, provider)
 
 
 @router.get("/posts/{post_id}", response_model=PostOut)
-async def get_post(post_id: str, db: AsyncSession = Depends(get_db)):
+async def get_post(
+    post_id: str, db: AsyncSession = Depends(get_db), provider: str | None = Depends(ai_provider)
+):
     with _http_errors():
-        return await service.get_post(db, post_id)
+        post = await service.get_post(db, post_id)
+    return service.with_ai_provider(post, provider)
 
 
 @router.patch("/posts/{post_id}", response_model=PostOut)
-async def update_post(post_id: str, body: PostUpdate, db: AsyncSession = Depends(get_db)):
+async def update_post(
+    post_id: str,
+    body: PostUpdate,
+    db: AsyncSession = Depends(get_db),
+    provider: str | None = Depends(ai_provider),
+):
     fields = {name: getattr(body, name) for name in body.model_fields_set}
     with _http_errors():
-        return await service.update_post(db, post_id, fields)
+        post = await service.update_post(db, post_id, fields)
+    return service.with_ai_provider(post, provider)
 
 
 @router.delete("/posts/{post_id}", status_code=204, response_class=Response)
@@ -139,10 +162,11 @@ async def change_status(
     body: StatusChange,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    provider: str | None = Depends(ai_provider),
 ):
     with _http_errors():
         post = await service.set_status(db, post_id, body.status, scheduled_at=body.scheduled_at)
-    return _queue_moves(post, engine)
+    return service.with_ai_provider(_queue_moves(post, engine), provider)
 
 
 @router.get("/posts/{post_id}/thumbnail")
@@ -171,12 +195,36 @@ async def retry_drive_move(
     post_id: str,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    provider: str | None = Depends(ai_provider),
 ):
     """Give a failed move another go (attempts reset, runs right away)."""
     with _http_errors():
         await drive_moves.retry_failed_move(db, post_id)
         post = await service.get_post(db, post_id)
-    return _queue_moves(post, engine)
+    return service.with_ai_provider(_queue_moves(post, engine), provider)
+
+
+@router.post("/posts/{post_id}/captions/generate", response_model=PostOut, status_code=202)
+async def generate_captions(
+    post_id: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    worker: CaptionEngine = Depends(get_caption_engine),
+    provider: str | None = Depends(ai_provider),
+):
+    """Queue AI captions for a short video (works with the automatic mode off).
+
+    202 with the post as soon as it is queued; 200 with the current post when it was already
+    queued or generating, so a double click is harmless. Only blank fields and fields the AI
+    wrote earlier (and the person has not edited) are written; typed text is never touched.
+    """
+    with _http_errors():
+        post, accepted = await captions.request_generation(db, post_id, load_settings=worker.load_settings)
+    if accepted:
+        worker.wake()
+    else:
+        response.status_code = 200
+    return service.with_ai_provider(post, provider)
 
 
 # --------------------------------------------------------------------------- channels
@@ -189,11 +237,12 @@ async def put_channel(
     body: ChannelBody,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    provider: str | None = Depends(ai_provider),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set}
     with _http_errors():
         post = await service.upsert_channel(db, post_id, platform, fields)
-    return _queue_moves(post, engine)
+    return service.with_ai_provider(_queue_moves(post, engine), provider)
 
 
 @router.delete("/posts/{post_id}/channels/{platform}", response_model=PostOut)
@@ -202,10 +251,11 @@ async def remove_channel(
     platform: ChannelPlatform,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    provider: str | None = Depends(ai_provider),
 ):
     with _http_errors():
         post = await service.delete_channel(db, post_id, platform)
-    return _queue_moves(post, engine)
+    return service.with_ai_provider(_queue_moves(post, engine), provider)
 
 
 @router.patch("/posts/{post_id}/channels/{platform}/status", response_model=PostOut)
@@ -215,11 +265,12 @@ async def change_channel_status(
     body: ChannelStatusChange,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    provider: str | None = Depends(ai_provider),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set if name != "status"}
     with _http_errors():
         post = await service.set_channel_status(db, post_id, platform, body.status, fields)
-    return _queue_moves(post, engine)
+    return service.with_ai_provider(_queue_moves(post, engine), provider)
 
 
 # --------------------------------------------------------------------------- slots
@@ -273,12 +324,15 @@ async def preview_schedule(body: PreviewBody, db: AsyncSession = Depends(get_db)
 
 
 @router.post("/schedule/apply")
-async def apply_schedule(body: ApplyBody, db: AsyncSession = Depends(get_db)) -> PostListOut:
+async def apply_schedule(
+    body: ApplyBody, db: AsyncSession = Depends(get_db), provider: str | None = Depends(ai_provider)
+) -> PostListOut:
     assignments = [
         AssignmentInput(item.post_id, item.scheduled_at, item.slot_id) for item in body.assignments
     ]
     with _http_errors():
-        return await service.apply_schedule(db, assignments)
+        page = await service.apply_schedule(db, assignments)
+    return service.with_ai_provider(page, provider)
 
 
 # --------------------------------------------------------------------------- settings
@@ -294,10 +348,13 @@ async def put_settings(
     body: OrganizerSettingsBody,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
+    worker: CaptionEngine = Depends(get_caption_engine),
 ):
     with _http_errors():
         saved = await service.save_settings(db, body.model_dump())
     engine.wake()  # a new folder mapping should be imported now, not after the next interval
+    if saved["ai_auto_generate"]:
+        worker.wake()  # turning the automatic mode on should pick up what is already waiting
     return saved
 
 

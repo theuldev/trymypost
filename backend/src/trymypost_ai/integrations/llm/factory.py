@@ -50,6 +50,16 @@ class LLMFactory:
                 base_url="https://router.huggingface.co/v1",
             )
 
+        if provider == "NVIDIA":
+            # NVIDIA API Catalog (build.nvidia.com): OpenAI-compatible chat completions.
+            # The model is typed by the user, e.g. "meta/llama-3.3-70b-instruct".
+            return ChatOpenAI(
+                model=settings.model_name,
+                temperature=settings.temperature,
+                api_key=settings.api_key,
+                base_url="https://integrate.api.nvidia.com/v1",
+            )
+
         raise ValueError(
             f"Unsupported AI provider: {settings.provider}"
         )
