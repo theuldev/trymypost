@@ -10,6 +10,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const status = useAuthStore((state) => state.status)
+  const waitingForServer = useAuthStore((state) => state.waitingForServer)
   const userId = useAuthStore((state) => state.user?.id ?? null)
   const bootstrap = useAuthStore((state) => state.bootstrap)
   const previousUser = useRef<string | null>(null)
@@ -27,7 +28,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (status === 'checking') {
     return (
       <div role="status" className="flex h-screen items-center justify-center bg-app text-sm text-surface-500">
-        {t('auth.checking')}
+        {t(waitingForServer ? 'auth.waitingForServer' : 'auth.checking')}
       </div>
     )
   }
@@ -36,6 +37,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-3 bg-app text-sm text-surface-600">
         <p role="alert">{t('auth.unavailable')}</p>
+        <p className="text-surface-500">{t('auth.reconnecting')}</p>
         <Button onClick={() => void bootstrap()}>{t('auth.retry')}</Button>
       </div>
     )
