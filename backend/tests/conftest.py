@@ -7,6 +7,24 @@ import pytest
 os.environ.setdefault("JWT_SECRET", "test-only-secret-not-for-production-use")
 # Keep test runs out of the developer's real data directory and secrets.
 os.environ.setdefault("TRYMYPOST_DATA_DIR", tempfile.mkdtemp(prefix="trymypost-tests-"))
+# The Drive polling loops never run in tests (they would call Google).
+os.environ.setdefault("TRYMYPOST_DRIVE_SYNC", "0")
+
+
+@pytest.fixture
+def owner_context():
+    """Run the test as one signed-in account (what a request or an account's Drive loop does).
+
+    Sync on purpose: tasks created afterwards inherit the active user, so async fixtures and the test
+    itself all see it.
+    """
+    from trymypost_ai.infrastructure.db.tenancy import reset_current_user_id, set_current_user_id
+
+    token = set_current_user_id("drive-owner")
+    try:
+        yield "drive-owner"
+    finally:
+        reset_current_user_id(token)
 
 
 @pytest.fixture

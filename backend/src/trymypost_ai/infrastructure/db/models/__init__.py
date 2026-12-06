@@ -14,6 +14,10 @@ from trymypost_ai.infrastructure.db.models.job_application import JobApplication
 from trymypost_ai.infrastructure.db.models.candidate_profile import CandidateProfile
 from trymypost_ai.infrastructure.db.models.audit_log import AuditLog
 from trymypost_ai.infrastructure.db.models.rag_document import RagDocument
+from trymypost_ai.infrastructure.db.models.organizer import (
+    ContentPost, ContentPostChannel, DriveConnection, DriveMoveJob, DriveSyncState, OrganizerSettings,
+    PostingSlot, YoutubeConnection, YoutubeUploadJob,
+)
 from trymypost_ai.infrastructure.db.models.business import CompanyProfile, BusinessVideo, VideoKit, VideoSettings
 
 __all__ = [

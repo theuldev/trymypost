@@ -112,3 +112,40 @@ equivalent — filling starts from the panel only.
 
 `P2d-1 → P3 → P2d-2/3 → P4 → P5` (all done). P3 starts before the rest of P2d because per-user secrets depend on
 the `user_id` model.
+
+## P6 — Post organizer ("Organizador de Posts", Modo Empresa)
+
+The desktop app had a post organizer that was lost with its working tree (recovered from session transcripts, see
+the desktop repository). It is ported to the web in stages; each stage has its own tests and PR.
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| S1 | Core backend: posts, per-platform channels (title / description / hashtags), fixed posting slots, calendar occurrences, auto-schedule (preview + apply), assisted manual posting (status changes), settings. Migration `0009_post_organizer` (all 9 organizer tables, already with the AI and YouTube columns). Every table is account-owned (`UserOwned`); singleton rows (settings, Drive state) are one per account. | **done** — `test_organizer_rules/slots/api` (211 tests, 1 skipped) and `test_organizer_tenancy` (23 tests: auth required on every route, posts/slots/settings/scheduling isolated between accounts, same Drive file allowed in two accounts) |
+| S2 | Google Drive: web OAuth (redirect + PKCE + state, per-user credentials via `EncryptedFileCredentialStore`), folder mapping, per-user sync loop, moves on "posted", thumbnails | **done** — see below |
+| S3 | AI captions per platform (per-user queue) | pending |
+| S4 | YouTube publishing | pending |
+| S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | pending |
+
+**S2 — what changed from the desktop code**
+
+- OAuth: the desktop's loopback listener became a redirect flow. `GoogleOAuthManager` keeps one pending
+  transaction per account (10 minutes, single use, PKCE + `state` compared in constant time); the public
+  callback `GET /api/v1/integrations/drive/oauth/callback` has no bearer token, so the transaction remembers who
+  started it and the credentials are stored as that account. `status`/`cancel` only answer for the owner.
+- Runtime: the process-wide `DriveSyncEngine` became one engine per account (`DriveRuntime.engine_for`). An engine
+  runs its tasks inside `use_user(owner)`, refuses to open a database session in any other context, and keeps its
+  thumbnails under `<cache>/<user id>/`. The lifespan starts one polling loop per account that has a usable
+  connection (and one starts when an account connects); `TRYMYPOST_DRIVE_SYNC=0` turns the loops off. Run a single
+  API worker (SQLite, and the loops live in the process).
+- Posted videos are filed into a **dated sub-folder** of "Postados" (`dd-mm-yyyy HH-mm` of the posting moment, in the
+  time zone of the account's first active posting slot, default `America/Sao_Paulo`). The folder is created when
+  missing (the Drive client can create nothing but one empty folder, with a validated name) and reused for the same
+  minute; moving the post back takes the video out of it and leaves the folder. Sync treats a video in such a
+  sub-folder as posted (`content_posts.drive_root_id`, migration `0010`); a sub-folder of "Não postados" or of
+  anything else is not ours and marks the post `detached`.
+- Tests: ported `test_drive_*` and `test_google_oauth` suites (their harness and fake Drive moved to
+  `backend/tests/fakes`; the fake gained `POST /files` for folders) and `test_drive_tenancy` (auth on every route,
+  per-account connection/engine/cache/loops, callback connects the account that started the flow).
+
+Notes for S3+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
+work (`use_user`), like the task runner. The `youtube` block of a post is a "not connected" placeholder until S4.
