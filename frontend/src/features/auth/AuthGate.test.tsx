@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthGate } from './AuthGate'
-import { useAuthStore } from './authStore'
+import { SERVER_START_GRACE_MS, serverRetryDelay, useAuthStore } from './authStore'
 import { getAuthToken } from '@/services/api'
 
 const apiMocks = vi.hoisted(() => ({
@@ -29,12 +29,12 @@ function httpError(status: number, detail?: string) {
 }
 
 function anonymous() {
-  useAuthStore.setState({ status: 'anonymous', user: null })
+  useAuthStore.setState({ status: 'anonymous', user: null, waitingForServer: false })
 }
 
 function withStoredToken(token: string) {
   localStorage.setItem('auth_token', token)
-  useAuthStore.setState({ status: 'checking', user: null })
+  useAuthStore.setState({ status: 'checking', user: null, waitingForServer: false })
 }
 
 beforeEach(() => {
@@ -69,8 +69,56 @@ describe('AuthGate', () => {
     expect(getAuthToken()).toBeNull()
   })
 
-  it('keeps the token and offers a retry when the server is unreachable', async () => {
+  it('waits for a server that is still starting and then restores the session', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      withStoredToken('stored')
+      apiMocks.me
+        .mockRejectedValueOnce(new Error('network'))
+        .mockRejectedValueOnce(httpError(502))
+        .mockResolvedValueOnce(user)
+      renderGate()
+
+      expect(await screen.findByText('Aguardando o servidor iniciar…')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(serverRetryDelay(0) + serverRetryDelay(1)))
+
+      expect(await screen.findByText('private app')).toBeInTheDocument()
+      expect(apiMocks.me).toHaveBeenCalledTimes(3)
+      expect(getAuthToken()).toBe('stored')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports an unreachable server after the grace period, keeps the token and still reconnects', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      withStoredToken('stored')
+      let serverUp = false
+      apiMocks.me.mockImplementation(async () => {
+        if (serverUp) return user
+        throw new Error('network')
+      })
+      renderGate()
+
+      await act(() => vi.advanceTimersByTimeAsync(SERVER_START_GRACE_MS + 10_000))
+      expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível falar com o servidor.')
+      expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeInTheDocument()
+      expect(getAuthToken()).toBe('stored')
+
+      serverUp = true
+      await act(() => vi.advanceTimersByTimeAsync(serverRetryDelay(Infinity)))
+
+      expect(await screen.findByText('private app')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retries at once from the unreachable screen', async () => {
     withStoredToken('stored')
+    useAuthStore.setState({ status: 'unavailable' })
     apiMocks.me.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(user)
     renderGate()
 
