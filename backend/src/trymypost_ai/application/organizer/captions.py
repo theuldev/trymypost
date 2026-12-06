@@ -851,7 +851,6 @@ class CaptionRuntime:
         self._loops = is_loop_enabled() if loops is None else loops
         self._engine_options = engine_options
         self._engines: dict[str, CaptionEngine] = {}
-        self._gate: asyncio.Lock | None = None
         self._hooked = False
 
     @property
@@ -870,13 +869,11 @@ class CaptionRuntime:
     def engine_for(self, user_id: str) -> CaptionEngine:
         engine = self._engines.get(user_id)
         if engine is None:
-            if self._gate is None:
-                self._gate = asyncio.Lock()
             engine = self._engines[user_id] = CaptionEngine(
                 user_id,
                 self._factory(),
                 self.drive_runtime.engine_for(user_id),
-                gate=self._gate,
+                gate=self.drive_runtime.work_gate,
                 **self._engine_options,
             )
         return engine

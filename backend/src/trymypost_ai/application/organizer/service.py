@@ -7,6 +7,7 @@ returned as ISO-8601 strings ending in "Z".
 """
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -22,12 +23,15 @@ from trymypost_ai.application.organizer import (
     drive_state,
     rules,
     slots as slot_logic,
+    youtube_errors,
+    youtube_metadata,
 )
 from trymypost_ai.application.organizer.drive_folders import mapped_ids
 from trymypost_ai.infrastructure.db.models.organizer import (
     ContentPost,
     ContentPostChannel,
     DriveMoveJob,
+    YoutubeUploadJob,
     OrganizerSettings,
     PostingSlot,
 )
@@ -537,6 +541,7 @@ async def delete_post(db: AsyncSession, post_id: str) -> None:
         raise Conflict("drive_linked")
     # SQLite does not enforce the FK cascade unless the pragma is on, so be explicit.
     await db.execute(delete(DriveMoveJob).where(DriveMoveJob.post_id == post.id))
+    await db.execute(delete(YoutubeUploadJob).where(YoutubeUploadJob.post_id == post.id))
     await db.delete(post)
     await db.commit()
 
@@ -1023,3 +1028,99 @@ async def apply_schedule(
     await db.commit()
     return {"items": [serialize_post(post) for post, _ in chosen], "total": len(chosen)}
 
+
+# --------------------------------------------------------------------------- the youtube block of a post view
+#
+# The login and the account's upload job, added to a post payload after ``serialize_post`` (which has neither).
+# Built from what the view already carries (the Drive file facts and the YouTube channel's text) plus the job
+# rows of the page, read in one query. Nothing here is ever a provider text, a path or an upload session URI: the
+# job's error is one of the short stored codes, the video id is only turned into a link when it looks like an id,
+# and the session URI is never read. Eligibility is the validation a publish request runs and ignores the login,
+# which is reported next to it in ``connection``.
+
+VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+WATCH_URL = "https://www.youtube.com/watch?v={}"
+# What a job may show as its error: the codes the worker stores, and the ones a refused request can name.
+_SHOWN_ERRORS = youtube_errors.STORED_ERROR_CODES | frozenset(youtube_metadata.VALIDATION_CODES)
+_ERROR_STATES = (youtube_errors.QUEUED, youtube_errors.FAILED, youtube_errors.UNKNOWN)  # an upload that is running shows no error
+
+
+def _safe_error(job: YoutubeUploadJob, status: str | None) -> str | None:
+    if status not in _ERROR_STATES or not job.last_error:
+        return None
+    return job.last_error if job.last_error in _SHOWN_ERRORS else youtube_errors.OPERATION_FAILED
+
+
+def _video_id(job: YoutubeUploadJob | None) -> str | None:
+    value = job.video_id if job is not None else None
+    return value if isinstance(value, str) and VIDEO_ID.fullmatch(value) else None
+
+
+def build_block(
+    post: dict[str, Any],
+    job: YoutubeUploadJob | None,
+    *,
+    connection: str,
+    add_shorts_tag: bool,
+) -> dict[str, Any]:
+    """The ``youtube`` block of one serialized post."""
+    wanted = youtube_metadata.platform_for_format(post["format"])
+    channel = next((item for item in post["channels"] if item["platform"] == wanted), None)
+    platform = wanted if channel is not None else None
+
+    status = job.state if job is not None and job.state in youtube_errors.JOB_STATES else None
+    shown = job if status is not None else None
+    video_id = _video_id(shown)
+    published = job is not None and (bool(job.video_id) or job.state == youtube_errors.PUBLISHED)
+
+    if platform is None:
+        reason: str | None = youtube_metadata.INVALID_PLATFORM
+    elif published:
+        reason = youtube_metadata.ALREADY_PUBLISHED
+    else:
+        reason = youtube_metadata.validate(
+            platform=platform,
+            drive_file_id=post["drive_file_id"],
+            sync_state=post["sync_state"],
+            size_bytes=post["size_bytes"],
+            title=channel["title"],
+            description=channel["description"],
+            hashtags=channel["hashtags"],
+            add_shorts_tag=add_shorts_tag,
+        )
+    privacy = shown.privacy if shown is not None and shown.privacy in youtube_metadata.PRIVACIES else None
+    return {
+        "platform": platform,
+        "connection": connection,
+        "status": status,
+        "error": _safe_error(shown, status) if shown is not None else None,
+        "bytes_sent": int(shown.bytes_sent or 0) if shown is not None else 0,
+        "bytes_total": int(shown.bytes_total) if shown is not None and shown.bytes_total is not None else None,
+        "video_id": video_id,
+        "video_url": WATCH_URL.format(video_id) if video_id else None,
+        "privacy": privacy,
+        "publish_at": iso(shown.publish_at) if shown is not None else None,
+        "eligible": reason is None,
+        "ineligible_reason": reason,
+    }
+
+
+async def decorate_with_youtube(db: AsyncSession, payload: dict[str, Any], connection: str) -> dict[str, Any]:
+    """Set ``youtube`` on a post payload, or on every post of an ``{"items": [...]}`` page.
+
+    One query reads the jobs of the whole page. Mutates and returns ``payload`` (the dicts are built per
+    request, never shared)."""
+    posts = payload["items"] if "items" in payload else [payload]
+    if not posts:
+        return payload
+    rows = await db.scalars(
+        select(YoutubeUploadJob).where(YoutubeUploadJob.post_id.in_([post["id"] for post in posts]))
+    )
+    jobs = {(job.post_id, job.platform): job for job in rows.all()}
+    add_shorts_tag = bool((await get_settings(db))["youtube_add_shorts_tag"])
+    for post in posts:
+        platform = youtube_metadata.platform_for_format(post["format"])
+        post["youtube"] = build_block(
+            post, jobs.get((post["id"], platform)), connection=connection, add_shorts_tag=add_shorts_tag
+        )
+    return payload

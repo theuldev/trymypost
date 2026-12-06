@@ -123,7 +123,7 @@ the desktop repository). It is ported to the web in stages; each stage has its o
 | S1 | Core backend: posts, per-platform channels (title / description / hashtags), fixed posting slots, calendar occurrences, auto-schedule (preview + apply), assisted manual posting (status changes), settings. Migration `0009_post_organizer` (all 9 organizer tables, already with the AI and YouTube columns). Every table is account-owned (`UserOwned`); singleton rows (settings, Drive state) are one per account. | **done** — `test_organizer_rules/slots/api` (211 tests, 1 skipped) and `test_organizer_tenancy` (23 tests: auth required on every route, posts/slots/settings/scheduling isolated between accounts, same Drive file allowed in two accounts) |
 | S2 | Google Drive: web OAuth (redirect + PKCE + state, per-user credentials via `EncryptedFileCredentialStore`), folder mapping, per-user sync loop, moves on "posted", thumbnails | **done** — see below |
 | S3 | AI captions per platform (per-user queue) | **done** — see below |
-| S4 | YouTube publishing | pending |
+| S4 | YouTube publishing | **done** — see below |
 | S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | pending |
 
 **S2 — what changed from the desktop code**
@@ -172,5 +172,33 @@ the desktop repository). It is ported to the web in stages; each stage has its o
   with the desktop tree was rewritten; new `test_captions_tenancy` (owner guard, shared gate, loops, endpoint,
   isolation). I checked the owner guard and the gate by disabling each: the tests fail.
 
-Notes for S4+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
+**S4 — YouTube publishing**
+
+- A post's YouTube channel can be published from the organizer: the video is fetched from Drive to a temporary
+  folder, checked with ffprobe and sent to the account's channel in resumable chunks with the title, description
+  and hashtags already saved in the channel (`#Shorts` is added to a short's when the setting is on). A scheduled
+  upload goes up `private` with `publishAt` and YouTube publishes it at the slot, with the app closed. When YouTube
+  has the video the channel is marked posted (with the link) and the Drive flow files the video into its dated folder.
+- Safety rules kept from the desktop: a video is never uploaded twice (a job with a video id is never reused); an
+  upload whose end is not known (`unknown`) is only retried through its session, never blindly; the quota waits for
+  midnight Pacific time; session URIs live in the database row only, never in a response, log or error.
+- Per account, like Drive and the captions: `YoutubeHub` keeps one `YoutubeRuntime` (the login) and one `YoutubeEngine`
+  (the worker) per account and the shared OAuth manager (public callback `GET /integrations/youtube/oauth/callback`,
+  the account is found through the transaction's `state`; each account brings its own Google OAuth client and
+  registers `<PUBLIC_BASE_URL>/api/v1/integrations/youtube/oauth/callback`). Workers run as their owner, refuse to
+  open a database session in any other context, and take turns at the **same gate as the AI captions**
+  (`DriveRuntime.work_gate`): one heavy video job at a time on the whole server. Disconnecting does not revoke the
+  token at Google (it could take the Drive grant down with it).
+- Routes: `POST /organizer/posts/{id}/channels/{platform}/youtube/{publish,retry,cancel}` and `/integrations/youtube`
+  (connection + OAuth). Every post view carries the `youtube` block (login, upload progress, link, eligibility), built
+  by `service.decorate_with_youtube`.
+- Rebuilt from specs: the recovered desktop tree had the worker and its tests but not the routes nor the `youtube`
+  block of the post views (lost with an unrecoverable edit). Both were rewritten from the recovered HTTP tests
+  (`test_youtube_api.py`: 95 tests, the same count the desktop recorded). Two lost fix scripts were re-applied to the
+  tests from the transcripts.
+- Tests: ported client, credentials, metadata, engine, routes and API suites; new `test_youtube_tenancy` (owner guards,
+  shared gate, loops, callback, access between accounts). The two owner guards and the gate were checked by
+  disabling each: the tests fail.
+
+Notes for S5+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
 work (`use_user`), like the task runner. The `youtube` block of a post is a "not connected" placeholder until S4.

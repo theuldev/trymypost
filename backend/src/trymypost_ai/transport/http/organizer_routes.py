@@ -2,8 +2,7 @@
 
 Posts, channels, posting slots, scheduling, settings and the Drive sync controls. Every route runs as the
 signed-in account (see `auth_dependencies.require_user`), so the service layer only ever sees that account's rows,
-and the Drive engine and caption worker it talks to are that account's own. YouTube publishing adds its own routes
-in a later stage.
+and the Drive engine, caption worker and YouTube login it talks to are that account's own.
 """
 from __future__ import annotations
 
@@ -14,10 +13,12 @@ from typing import Iterator
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trymypost_ai.application.organizer import captions, drive_moves, service
+from trymypost_ai.application.organizer import captions, drive_moves, service, youtube_engine
 from trymypost_ai.application.organizer.captions import CaptionEngine, get_caption_engine
 from trymypost_ai.application.organizer.drive_engine import DriveSyncEngine, get_drive_engine
 from trymypost_ai.application.organizer.service import AssignmentInput
+from trymypost_ai.application.organizer.youtube_engine import YoutubeEngine, get_youtube_engine
+from trymypost_ai.application.organizer.youtube_runtime import YoutubeRuntime, get_youtube_runtime
 from trymypost_ai.infrastructure.db.session import get_db
 from trymypost_ai.transport.http.schemas.drive import DriveSyncStatusOut
 from trymypost_ai.transport.http.schemas.organizer import (
@@ -38,6 +39,7 @@ from trymypost_ai.transport.http.schemas.organizer import (
     SlotBody,
     SlotOut,
     StatusChange,
+    YoutubePublishBody,
 )
 
 router = APIRouter(prefix="/organizer", tags=["organizer"])
@@ -55,6 +57,29 @@ async def ai_provider(
     """The AI provider captions would use (upper case), ``None`` when AI is not usable: the post views carry
     it as ``ai.provider`` so the UI can say where a video would be sent. A cheap local check, never fails."""
     return await captions.configured_provider(db, worker.load_settings)
+
+
+class PostViews:
+    """What every route that returns a post adds to it: the AI provider (``ai.provider``) and the ``youtube``
+    block (the login and the account's upload job). Both are cheap local lookups that never fail the request."""
+
+    def __init__(self, db: AsyncSession, provider: str | None, runtime: YoutubeRuntime) -> None:
+        self._db = db
+        self._provider = provider
+        self._runtime = runtime
+
+    async def apply(self, payload: dict) -> dict:
+        service.with_ai_provider(payload, self._provider)
+        connection = await youtube_engine.connection_state_of(self._runtime, self._db)
+        return await service.decorate_with_youtube(self._db, payload, connection)
+
+
+async def post_views(
+    db: AsyncSession = Depends(get_db),
+    provider: str | None = Depends(ai_provider),
+    runtime: YoutubeRuntime = Depends(get_youtube_runtime),
+) -> PostViews:
+    return PostViews(db, provider, runtime)
 
 
 def _queue_moves(post: dict, engine: DriveSyncEngine) -> dict:
@@ -93,7 +118,7 @@ async def list_posts(
     limit: int = Query(default=500, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     for bound in (scheduled_from, scheduled_to):
         if bound is not None and bound.tzinfo is None:
@@ -110,25 +135,25 @@ async def list_posts(
             limit=limit,
             offset=offset,
         )
-    return service.with_ai_provider(page, provider)
+    return await views.apply(page)
 
 
 @router.post("/posts", response_model=PostOut, status_code=201)
 async def create_post(
-    body: PostCreate, db: AsyncSession = Depends(get_db), provider: str | None = Depends(ai_provider)
+    body: PostCreate, db: AsyncSession = Depends(get_db), views: PostViews = Depends(post_views)
 ):
     with _http_errors():
         post = await service.create_post(db, body.model_dump())
-    return service.with_ai_provider(post, provider)
+    return await views.apply(post)
 
 
 @router.get("/posts/{post_id}", response_model=PostOut)
 async def get_post(
-    post_id: str, db: AsyncSession = Depends(get_db), provider: str | None = Depends(ai_provider)
+    post_id: str, db: AsyncSession = Depends(get_db), views: PostViews = Depends(post_views)
 ):
     with _http_errors():
         post = await service.get_post(db, post_id)
-    return service.with_ai_provider(post, provider)
+    return await views.apply(post)
 
 
 @router.patch("/posts/{post_id}", response_model=PostOut)
@@ -136,12 +161,12 @@ async def update_post(
     post_id: str,
     body: PostUpdate,
     db: AsyncSession = Depends(get_db),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set}
     with _http_errors():
         post = await service.update_post(db, post_id, fields)
-    return service.with_ai_provider(post, provider)
+    return await views.apply(post)
 
 
 @router.delete("/posts/{post_id}", status_code=204, response_class=Response)
@@ -162,11 +187,11 @@ async def change_status(
     body: StatusChange,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     with _http_errors():
         post = await service.set_status(db, post_id, body.status, scheduled_at=body.scheduled_at)
-    return service.with_ai_provider(_queue_moves(post, engine), provider)
+    return await views.apply(_queue_moves(post, engine))
 
 
 @router.get("/posts/{post_id}/thumbnail")
@@ -195,13 +220,13 @@ async def retry_drive_move(
     post_id: str,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     """Give a failed move another go (attempts reset, runs right away)."""
     with _http_errors():
         await drive_moves.retry_failed_move(db, post_id)
         post = await service.get_post(db, post_id)
-    return service.with_ai_provider(_queue_moves(post, engine), provider)
+    return await views.apply(_queue_moves(post, engine))
 
 
 @router.post("/posts/{post_id}/captions/generate", response_model=PostOut, status_code=202)
@@ -210,7 +235,7 @@ async def generate_captions(
     response: Response,
     db: AsyncSession = Depends(get_db),
     worker: CaptionEngine = Depends(get_caption_engine),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     """Queue AI captions for a short video (works with the automatic mode off).
 
@@ -224,7 +249,7 @@ async def generate_captions(
         worker.wake()
     else:
         response.status_code = 200
-    return service.with_ai_provider(post, provider)
+    return await views.apply(post)
 
 
 # --------------------------------------------------------------------------- channels
@@ -237,12 +262,12 @@ async def put_channel(
     body: ChannelBody,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set}
     with _http_errors():
         post = await service.upsert_channel(db, post_id, platform, fields)
-    return service.with_ai_provider(_queue_moves(post, engine), provider)
+    return await views.apply(_queue_moves(post, engine))
 
 
 @router.delete("/posts/{post_id}/channels/{platform}", response_model=PostOut)
@@ -251,11 +276,11 @@ async def remove_channel(
     platform: ChannelPlatform,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     with _http_errors():
         post = await service.delete_channel(db, post_id, platform)
-    return service.with_ai_provider(_queue_moves(post, engine), provider)
+    return await views.apply(_queue_moves(post, engine))
 
 
 @router.patch("/posts/{post_id}/channels/{platform}/status", response_model=PostOut)
@@ -265,12 +290,78 @@ async def change_channel_status(
     body: ChannelStatusChange,
     db: AsyncSession = Depends(get_db),
     engine: DriveSyncEngine = Depends(get_drive_engine),
-    provider: str | None = Depends(ai_provider),
+    views: PostViews = Depends(post_views),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set if name != "status"}
     with _http_errors():
         post = await service.set_channel_status(db, post_id, platform, body.status, fields)
-    return service.with_ai_provider(_queue_moves(post, engine), provider)
+    return await views.apply(_queue_moves(post, engine))
+
+
+# --------------------------------------------------------------------------- YouTube
+
+
+@router.post("/posts/{post_id}/channels/{platform}/youtube/publish", response_model=PostOut, status_code=202)
+async def publish_to_youtube(
+    post_id: str,
+    platform: ChannelPlatform,
+    body: YoutubePublishBody,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    runtime: YoutubeRuntime = Depends(get_youtube_runtime),
+    worker: YoutubeEngine = Depends(get_youtube_engine),
+    views: PostViews = Depends(post_views),
+):
+    """Queue the video of a post's YouTube channel for upload ("Publicar no YouTube").
+
+    202 with the post as soon as it is queued; 200 with the current post when an upload was already queued or
+    running (a repeat changes nothing). ``mode=schedule`` uploads private and YouTube publishes it at the
+    channel's schedule. Every refusal is checked before anything is queued (see ``request_publish``).
+    """
+    connection = await youtube_engine.connection_state_of(runtime, db)
+    with _http_errors():
+        post, accepted = await youtube_engine.request_publish(
+            db, post_id, platform, mode=body.mode, privacy=body.privacy, connection=connection
+        )
+    if accepted:
+        worker.wake()
+    else:
+        response.status_code = 200
+    return await views.apply(post)
+
+
+@router.post("/posts/{post_id}/channels/{platform}/youtube/retry", response_model=PostOut, status_code=202)
+async def retry_youtube_upload(
+    post_id: str,
+    platform: ChannelPlatform,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    runtime: YoutubeRuntime = Depends(get_youtube_runtime),
+    worker: YoutubeEngine = Depends(get_youtube_engine),
+    views: PostViews = Depends(post_views),
+):
+    """Queue a failed or unknown upload again with what was asked the first time (200 when it already runs)."""
+    connection = await youtube_engine.connection_state_of(runtime, db)
+    with _http_errors():
+        post, accepted = await youtube_engine.request_retry(db, post_id, platform, connection=connection)
+    if accepted:
+        worker.wake()
+    else:
+        response.status_code = 200
+    return await views.apply(post)
+
+
+@router.post("/posts/{post_id}/channels/{platform}/youtube/cancel", response_model=PostOut)
+async def cancel_youtube_upload(
+    post_id: str,
+    platform: ChannelPlatform,
+    db: AsyncSession = Depends(get_db),
+    views: PostViews = Depends(post_views),
+):
+    """Drop a queued or failed upload. 409 for one that may already exist on YouTube."""
+    with _http_errors():
+        post = await youtube_engine.request_cancel(db, post_id, platform)
+    return await views.apply(post)
 
 
 # --------------------------------------------------------------------------- slots
@@ -325,14 +416,14 @@ async def preview_schedule(body: PreviewBody, db: AsyncSession = Depends(get_db)
 
 @router.post("/schedule/apply")
 async def apply_schedule(
-    body: ApplyBody, db: AsyncSession = Depends(get_db), provider: str | None = Depends(ai_provider)
+    body: ApplyBody, db: AsyncSession = Depends(get_db), views: PostViews = Depends(post_views)
 ) -> PostListOut:
     assignments = [
         AssignmentInput(item.post_id, item.scheduled_at, item.slot_id) for item in body.assignments
     ]
     with _http_errors():
         page = await service.apply_schedule(db, assignments)
-    return service.with_ai_provider(page, provider)
+    return await views.apply(page)
 
 
 # --------------------------------------------------------------------------- settings
