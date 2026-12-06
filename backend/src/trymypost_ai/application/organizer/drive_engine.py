@@ -881,6 +881,7 @@ class DriveRuntime:
         self._engines: dict[str, DriveSyncEngine] = {}
         self._oauth_manager: GoogleOAuthManager | None = None
         self._connected_listeners: list[Callable[[str], None]] = []
+        self._work_gate: asyncio.Lock | None = None
 
     def _factory(self) -> async_sessionmaker[AsyncSession]:
         if self._session_factory is None:
@@ -908,6 +909,14 @@ class DriveRuntime:
     @property
     def loops_enabled(self) -> bool:
         return self._loops
+
+    @property
+    def work_gate(self) -> asyncio.Lock:
+        """The one gate every heavy worker (AI captions, YouTube uploads) of every account takes turns at:
+        a video is downloaded and processed one at a time on the whole server."""
+        if self._work_gate is None:
+            self._work_gate = asyncio.Lock()
+        return self._work_gate
 
     def add_connected_listener(self, listener: Callable[[str], None]) -> None:
         """Call ``listener(user_id)`` after an account has connected Drive (other workers need Drive)."""

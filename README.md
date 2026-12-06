@@ -53,6 +53,9 @@ para mudar caminhos e chaves.
   documentos no Chroma carregam o `user_id`. Há testes de isolamento entre
   contas em `backend/tests/test_tenancy.py` e `test_rag_tenancy.py`.
 - Chaves de API e tokens do Gmail e do Google Drive ficam criptografados em disco (Fernet).
+- Publicação no YouTube: cada conta usa o seu cliente OAuth do Google e o seu canal; o redirecionamento
+  a cadastrar é `<PUBLIC_BASE_URL>/api/v1/integrations/youtube/oauth/callback`. O envio entra na mesma fila de
+  trabalho pesado das legendas (um vídeo por vez no servidor). Desconectar não revoga o token no Google.
 - Legendas por IA: cada conta usa a sua chave e o seu provedor; um vídeo por vez no servidor
   inteiro (as contas se revezam). Provedores que não leem vídeo transcrevem a fala com
   `faster-whisper`, que é opcional: `uv pip install faster-whisper` (sem ele, só o Google funciona).

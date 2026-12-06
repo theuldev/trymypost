@@ -23,6 +23,7 @@ from trymypost_ai.application.posts.worker import run_generation_pipeline
 from trymypost_ai.application.tasks.local_task_queue import TaskLimitExceeded
 from trymypost_ai.application.organizer.captions import get_caption_runtime, shutdown_caption_runtime
 from trymypost_ai.application.organizer.drive_engine import get_drive_runtime, shutdown_drive_runtime
+from trymypost_ai.application.organizer.youtube_hub import get_youtube_hub, shutdown_youtube_hub
 from trymypost_ai.application.tasks.local_task_runner import LocalTaskRunner
 from trymypost_ai.infrastructure.config import get_settings
 from trymypost_ai.infrastructure.db.session import (
@@ -36,6 +37,8 @@ from trymypost_ai.transport.http.auth_routes import account_router, public_route
 from trymypost_ai.transport.http.drive_routes import public_router as drive_callback_router
 from trymypost_ai.transport.http.drive_routes import router as drive_router
 from trymypost_ai.transport.http.gmail_oauth_routes import public_router as gmail_callback_router
+from trymypost_ai.transport.http.youtube_routes import public_router as youtube_callback_router
+from trymypost_ai.transport.http.youtube_routes import router as youtube_router
 from trymypost_ai.transport.http.organizer_routes import router as organizer_router
 from trymypost_ai.transport.http.routes import router as api_router
 from trymypost_ai.transport.http.business_routes import router as business_router
@@ -92,6 +95,7 @@ async def lifespan(app: FastAPI):
         app.state.task_runner = task_runner
         await get_drive_runtime().start_loops()  # one Drive loop per account that is connected
         await get_caption_runtime().start_loops()  # and its caption worker
+        await get_youtube_hub().start_loops()  # and its YouTube upload worker
         yield
     finally:
         cleanup = getattr(app.state, "business_cleanup", None)
@@ -109,12 +113,15 @@ async def lifespan(app: FastAPI):
                 await gmail_oauth_manager.close()
             finally:
                 try:
-                    await shutdown_caption_runtime()  # before the Drive engines it reads videos from
+                    await shutdown_youtube_hub()  # the workers read videos from the Drive engines
                 finally:
                     try:
-                        await shutdown_drive_runtime()
+                        await shutdown_caption_runtime()
                     finally:
-                        await engine.dispose()
+                        try:
+                            await shutdown_drive_runtime()
+                        finally:
+                            await engine.dispose()
 
 
 app = FastAPI(
@@ -145,12 +152,14 @@ app.include_router(public_router, prefix=settings.api_prefix)
 app.include_router(account_router, prefix=settings.api_prefix)
 app.include_router(gmail_callback_router, prefix=settings.api_prefix)
 app.include_router(drive_callback_router, prefix=settings.api_prefix)
+app.include_router(youtube_callback_router, prefix=settings.api_prefix)
 _protected = [Depends(require_user)]
 app.include_router(api_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(business_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(resume_analysis_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(organizer_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(drive_router, prefix=settings.api_prefix, dependencies=_protected)
+app.include_router(youtube_router, prefix=settings.api_prefix, dependencies=_protected)
 
 from trymypost_ai.integrations.image.image_service import get_media_dir
 
