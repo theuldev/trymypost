@@ -26,6 +26,7 @@ import pytest
 from tests.fakes.drive_fake import FakeDrive, InMemoryCredentialStore, OrganizerFolders
 from trymypost_ai.application.organizer import service
 from trymypost_ai.application.organizer.drive_engine import DriveSyncEngine
+from trymypost_ai.application.organizer.drive_folders import video_folder_name
 from trymypost_ai.infrastructure.credentials import CredentialReference
 from trymypost_ai.infrastructure.db.tenancy import singleton_id
 from trymypost_ai.infrastructure.db.models.organizer import (
@@ -239,24 +240,46 @@ class Harness:
         return post["status"] != "posted"
 
 
-DATED_NAME = re.compile(r"^\d{2}-\d{2}-\d{4} \d{2}-\d{2}$")  # dd-mm-yyyy HH-mm
+DATE_NAME = re.compile(r"^\d{2}_\d{2}_\d{4}$")  # dd_mm_yyyy
+TIME_NAME = re.compile(r"^\d{2}_\d{2}$")  # HH_MM
 
 
 def dated_folder_of_parent(h: Harness, root: str) -> str:
-    """The only dated folder under ``root`` (a mapped "posted" folder)."""
-    [folder] = [f for f in h.fake.children(root) if f.is_folder]
-    return folder.id
+    """The video folder of the only video filed under ``root`` (a mapped "posted" folder): the only
+    date folder, its only time folder, then its only video folder."""
+    current = root
+    for _ in range(3):
+        [folder] = [f for f in h.fake.children(current) if f.is_folder]
+        current = folder.id
+    return current
+
+
+def filed_path(h: Harness, folder_id: str) -> list[str]:
+    """The names of the date, time and video folders ending at ``folder_id``, outermost first."""
+    names: list[str] = []
+    current = h.fake.get(folder_id)
+    for _ in range(3):
+        names.insert(0, current.name)
+        [parent] = current.parents
+        current = h.fake.get(parent)
+    return names
 
 
 def dated_folder_of(h: Harness, video, root: str) -> str:
-    """The dated sub-folder a posted video sits in: a folder directly under ``root`` named after the
-    posting moment. Returns its id. (Checked by shape, not by the minute, so a test that happens to
-    cross a minute boundary does not flake; the exact name has its own tests.)"""
+    """The folder a posted video was filed into: ``<root>/dd_mm_yyyy/HH_MM/<video name>``. Returns the
+    video folder's id. (Checked by shape, not by the minute, so a test that happens to cross a minute
+    boundary does not flake; the exact names have their own tests.)"""
     [parent] = h.fake.get(video.id).parents
-    folder = h.fake.get(parent)
-    assert folder.is_folder and folder.parents == [root], "the video is not in a sub-folder of the posted folder"
-    assert DATED_NAME.match(folder.name), folder.name
-    return folder.id
+    video_folder = h.fake.get(parent)
+    assert video_folder.is_folder and len(video_folder.parents) == 1, "the video is not in a folder of its own"
+    time_folder = h.fake.get(video_folder.parents[0])
+    [date_id] = time_folder.parents
+    date_folder = h.fake.get(date_id)
+    assert date_folder.parents == [root], "the video is not filed under the posted folder"
+    assert DATE_NAME.match(date_folder.name), date_folder.name
+    assert TIME_NAME.match(time_folder.name), time_folder.name
+    assert video_folder.name == video_folder_name(h.fake.get(video.id).name), video_folder.name
+    return video_folder.id
 
 
 @pytest.fixture(scope="session")

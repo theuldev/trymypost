@@ -1,14 +1,16 @@
 """Worker for Drive move jobs (the only operation that writes to Drive).
 
 A job moves one file between the two mapped folders of its own format. Moving to "posted"
-files the video into a dated sub-folder of the posted folder (``dd-mm-yyyy HH-mm`` of the
-posting time, created when missing); moving back takes it out of that sub-folder again.
+files the video into ``dd_mm_yyyy/HH_MM/<video name>/`` under the posted folder: the date and
+time the post was scheduled for (the posting moment when it had no schedule), in the account's
+time zone, and the file name without its extension. The three folders are created when missing
+and reused otherwise. Moving back takes the video out of them again and leaves the folders.
 Safety rules:
 
 * Drive is asked first (``get_file``). Only a file whose parents are *exactly* the expected
-  source folder (or a dated sub-folder of it) is moved; a file already in the destination (or
-  in a dated sub-folder of it) just completes the job; anything else marks the post
-  ``detached`` and nothing is touched.
+  source folder (or a folder under it, when the source is the posted folder) is moved; a file
+  already in the destination (or in a folder under it) just completes the job; anything else
+  marks the post ``detached`` and nothing is touched.
 * The job's folders must still be the post's mapped pair, the direction must still match the
   post's status, and ``auto_move_on_posted`` must still be on. Otherwise the job is
   cancelled, not executed.
@@ -247,23 +249,26 @@ async def _process(
             return await _complete(db, job, post, target, target, now, config)
         remove_from = source
         if parents != {source}:
-            # Not directly in the source folder. The only other place a file of ours can be is a dated
-            # sub-folder of the POSTED folder, so look one level up, and only there: a sub-folder of the
-            # unposted folder (or of anything else) is somewhere that is not ours to touch.
-            folder = await _only_parent_folder(client, parents)
-            if folder is not None and target == pair.posted and target in folder.parents:
-                # Already filed in its dated folder (a retry after a lost response): nothing to do.
-                return await _complete(db, job, post, folder.id, target, now, config)
-            if folder is not None and source == pair.posted and source in folder.parents:
-                remove_from = folder.id  # coming back out of its dated folder
+            # Not directly in the source folder. The only other place a file of ours can be is a folder
+            # under the POSTED folder (where it was filed), so look up from its parent, and only there: a
+            # sub-folder of the unposted folder (or of anything else) is somewhere that is not ours to touch.
+            filed_in = await _folder_under(client, parents, pair.posted)
+            if filed_in is not None and target == pair.posted:
+                # Already filed (a retry after a lost response, or filed by hand): nothing to do.
+                return await _complete(db, job, post, filed_in, target, now, config)
+            if filed_in is not None and source == pair.posted:
+                remove_from = filed_in  # coming back out of the folder it was filed into
             else:
                 return await _settle(
                     db, job, post, now, drive_queue.JOB_FAILED, "unexpected_parents", "detached"
                 )
         destination = target
         if target == pair.posted:
-            name = drive_folders.posted_folder_name(service.utc(post.posted_at) or now, config.timezone)
-            destination = (await client.find_or_create_folder(name, target)).id
+            names = drive_folders.posted_folder_path(
+                filing_moment(post, now), config.timezone, remote.name or post.file_name
+            )
+            for name in names:  # date, time, video: each one found or made inside the previous one
+                destination = (await client.find_or_create_folder(name, destination)).id
         moved = await client.move_file(file_id, add_parent=destination, remove_parent=remove_from)
     except DriveAuthError:
         raise
@@ -285,15 +290,32 @@ async def _process(
     return await _complete(db, job, post, destination, target, now, config)
 
 
-async def _only_parent_folder(client: DriveClient, parents: set[str]) -> DriveFile | None:
-    """The folder a file sits in when it has exactly one parent and that folder still exists."""
+def filing_moment(post: ContentPost, now: datetime) -> datetime:
+    """What names the date and time folders of a posted video: the time the post was scheduled for
+    (its own schedule, else the earliest schedule of its channels), else when it was posted."""
+    scheduled = service.utc(post.scheduled_at)
+    if scheduled is None:
+        channel_times = [
+            moment for channel in post.channels if (moment := service.utc(channel.scheduled_at)) is not None
+        ]
+        scheduled = min(channel_times) if channel_times else None
+    return scheduled or service.utc(post.posted_at) or now
+
+
+async def _folder_under(client: DriveClient, parents: set[str], root: str) -> str | None:
+    """The file's only parent when that folder sits under ``root`` (up to the date, time and video
+    folders), else ``None``."""
     if len(parents) != 1:
         return None
-    try:
-        folder = await client.get_folder(next(iter(parents)))
-    except (DriveNotFoundError, DriveNotAFolderError):
-        return None
-    return None if folder.trashed else folder
+    parent = next(iter(parents))
+
+    async def lookup(folder_id: str) -> DriveFile | None:
+        try:
+            return await client.get_folder(folder_id)
+        except (DriveNotFoundError, DriveNotAFolderError):
+            return None
+
+    return parent if await drive_folders.posted_root_above(parent, {root}, lookup) == root else None
 
 
 async def _complete(

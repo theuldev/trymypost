@@ -25,7 +25,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from trymypost_ai.application.organizer import drive_state, rules, service
-from trymypost_ai.application.organizer.drive_folders import FolderMap, Placement, folder_map
+from trymypost_ai.application.organizer.drive_folders import (
+    POSTED_DEPTH,
+    FolderMap,
+    Placement,
+    folder_map,
+    posted_root_above,
+)
 from trymypost_ai.application.organizer.thumbnails import ThumbnailJob
 from trymypost_ai.infrastructure.db.models.organizer import ContentPost, ContentPostChannel
 from trymypost_ai.integrations.drive import (
@@ -82,9 +88,11 @@ class _Context:
     report: SyncReport
     client: DriveClient | None = None
     sequence: int = 0
-    # Sub-folder id -> the "posted" folder it sits in (None: not under one). Asked of Drive at most once
-    # per run, because a posted video is filed into a dated sub-folder of the "posted" folder.
+    # Folder id -> the "posted" folder it sits under (None: not under one), because a posted video is
+    # filed into date, time and video folders under the "posted" folder.
     posted_parents: dict[str, str | None] = field(default_factory=dict)
+    # Folders asked of Drive during this run (None: not visible, or not a folder): each at most once.
+    folder_cache: dict[str, DriveFile | None] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- entry point
@@ -154,13 +162,23 @@ async def _full_import(
                 listed.append((file, placement))
         if placement.kind != "posted":
             continue
-        for folder in await _list_all_folders(client, placement.folder_id):
-            ctx.posted_parents[folder.id] = placement.folder_id
-            inside = Placement(placement.format, "posted", folder.id, placement.folder_id)
-            for file in await _list_all_videos(client, folder.id):
-                if file.id not in seen:
-                    seen.add(file.id)
-                    listed.append((file, inside))
+        # The folders a posted video is filed into (date, time, video), level by level.
+        level, visited = [placement.folder_id], {placement.folder_id}
+        for _ in range(POSTED_DEPTH):
+            below: list[str] = []
+            for parent in level:
+                for folder in await _list_all_folders(client, parent):
+                    if folder.id in visited:
+                        continue
+                    visited.add(folder.id)
+                    below.append(folder.id)
+                    ctx.posted_parents[folder.id] = placement.folder_id
+                    inside = Placement(placement.format, "posted", folder.id, placement.folder_id)
+                    for file in await _list_all_videos(client, folder.id):
+                        if file.id not in seen:
+                            seen.add(file.id)
+                            listed.append((file, inside))
+            level = below
 
     existing = {post.drive_file_id: post for post in await _linked_posts(ctx.db)}
     for file, placement in listed:
@@ -268,24 +286,25 @@ async def _apply_changes(ctx: _Context, changes: Sequence[DriveChange]) -> None:
 
 
 async def _posted_root_of(ctx: _Context, folder_id: str) -> str | None:
-    """The mapped "posted" folder that ``folder_id`` is a direct sub-folder of, else ``None``."""
+    """The mapped "posted" folder that ``folder_id`` sits under (one to ``POSTED_DEPTH`` levels), else ``None``."""
     if folder_id in ctx.posted_parents:
         return ctx.posted_parents[folder_id]
-    roots = ctx.folders.posted_roots()
-    root: str | None = None
-    try:
-        folder = await ctx.client.get_folder(folder_id)
-    except (DriveNotFoundError, DriveNotAFolderError):
-        pass  # not visible, or not a folder: it is not one of ours
-    else:
-        if not folder.trashed:
-            root = next((parent for parent in folder.parents if parent in roots), None)
+
+    async def lookup(candidate: str) -> DriveFile | None:
+        if candidate not in ctx.folder_cache:
+            try:
+                ctx.folder_cache[candidate] = await ctx.client.get_folder(candidate)
+            except (DriveNotFoundError, DriveNotAFolderError):
+                ctx.folder_cache[candidate] = None  # not visible, or not a folder: it is not one of ours
+        return ctx.folder_cache[candidate]
+
+    root = await posted_root_above(folder_id, ctx.folders.posted_roots(), lookup)
     ctx.posted_parents[folder_id] = root
     return root
 
 
 async def _locate(ctx: _Context, parents: Sequence[str]) -> Placement | None:
-    """Where a file sits: in a mapped folder, or in a dated sub-folder of a "posted" folder."""
+    """Where a file sits: in a mapped folder, or in a folder under a "posted" folder."""
     placement = ctx.folders.locate(parents)
     if placement is not None:
         return placement

@@ -47,7 +47,8 @@ UNMOVABLE_STATES = ("missing", "detached")
 class MoveConfig:
     auto_move: bool = True
     pairs: Mapping[str, FolderPair] = field(default_factory=dict)
-    # Time zone for the dated folder's name: the account's first active posting slot, if any.
+    # Time zone of the date and time folders a posted video is filed into: the account's first active
+    # posting slot, if any.
     timezone: str | None = None
 
 
@@ -122,7 +123,7 @@ async def queue_move_for_status(
         if post.sync_state == "moving":
             post.sync_state = "ok"
 
-    # A posted file sits in a dated sub-folder: what matters is the mapped folder it belongs to.
+    # A posted file sits in the folders it was filed into: what matters is the mapped folder it belongs to.
     current = post.drive_root_id or post.drive_parent_id
     if current == desired:
         if post.sync_state in ("moving", "move_failed"):
