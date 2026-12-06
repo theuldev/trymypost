@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { PageContent } from './PageContent'
 import { PageHeader } from './PageHeader'
+import { HeaderSlotsContext } from '@/components/layout/HeaderSlots'
 
 describe('PageHeader', () => {
   it('renders one h1 with optional description and actions', () => {
@@ -19,6 +20,31 @@ describe('PageHeader', () => {
     expect(screen.getByText('Review and reuse previous drafts.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'New post' })).toBeInTheDocument()
     expect(screen.getByText('Workspace')).toBeInTheDocument()
+  })
+})
+
+describe('PageHeader in the panel header', () => {
+  it('renders a list page title and actions into the header slots, as Linear does', () => {
+    const title = document.createElement('div')
+    const actions = document.createElement('div')
+    document.body.append(title, actions)
+    render(
+      <HeaderSlotsContext.Provider value={{ title, actions }}>
+        <PageHeader placement="header" title="Organizer" description="Videos" actions={<button type="button">New post</button>} />
+      </HeaderSlotsContext.Provider>,
+    )
+
+    expect(title.querySelector('h1')).toHaveTextContent('Organizer')
+    expect(actions).toContainElement(screen.getByRole('button', { name: 'New post' }))
+    expect(screen.queryByText('Videos')).not.toBeInTheDocument()
+    title.remove()
+    actions.remove()
+  })
+
+  it('falls back to an inline header when there is no shell', () => {
+    render(<PageHeader placement="header" title="Organizer" />)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Organizer' })).toBeInTheDocument()
   })
 })
 

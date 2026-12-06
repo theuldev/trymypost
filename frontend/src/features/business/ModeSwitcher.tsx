@@ -6,8 +6,8 @@ import { useUIStore } from '@/store'
 import { useWorkspaceTab } from '@/features/workspace/WorkspaceContext'
 
 const modeOptions = [
-  { value: 'personal', label: 'Modo pessoal', icon: <LayoutDashboard className="h-4 w-4" aria-hidden="true" /> },
-  { value: 'business', label: 'Modo empresa', icon: <Briefcase className="h-4 w-4" aria-hidden="true" /> },
+  { value: 'personal', label: 'Modo pessoal', icon: <LayoutDashboard className="sidebar-nav-icon" aria-hidden="true" /> },
+  { value: 'business', label: 'Modo empresa', icon: <Briefcase className="sidebar-nav-icon" aria-hidden="true" /> },
 ]
 
 interface ModeSwitcherProps {
@@ -27,7 +27,7 @@ export function ModeSwitcher({ compact = false, onModeChange }: ModeSwitcherProp
     <Tooltip content={mode === 'business' ? 'Modo empresa' : 'Modo pessoal'} disabled={!compact}>
       <Select
         ariaLabel="Modo da aplicação"
-        label={compact ? undefined : 'Modo da aplicação'}
+        variant="ghost"
         options={modeOptions}
         value={mode}
         placement="top"

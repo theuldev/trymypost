@@ -15,34 +15,29 @@ export interface ListGroupProps {
   className?: string
 }
 
-/** A collapsible list section: a header row with a caret, status icon, title and count, over divided rows. */
+/** Linear's grouped list: a tinted 36px group header with caret, status icon, title and count, then 40px rows. */
 export function ListGroup({ icon, title, count, collapsed, onToggle, toggleLabel, children, className }: ListGroupProps) {
   return (
-    <section
-      className={cn(
-        'overflow-hidden rounded-xl border border-surface-200 bg-white dark:border-border-subtle dark:bg-route',
-        className,
-      )}
-    >
-      <div className="flex h-9 items-center gap-2 px-2 dark:bg-surface-900/40">
+    <section className={cn('min-w-0', className)}>
+      <div className="flex h-9 items-center gap-2 rounded-lg bg-[linear-gradient(90deg,var(--lin-group-from),var(--lin-group-to))] px-2">
         <button
           type="button"
           aria-expanded={!collapsed}
           aria-label={toggleLabel}
           onClick={onToggle}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-surface-500 transition-colors hover:bg-surface-100 hover:text-surface-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-ink-secondary dark:hover:bg-surface-hover dark:hover:text-ink-primary"
+          className="lin-btn-ghost flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
         >
           <ChevronDown
-            className={cn('h-3.5 w-3.5 transition-transform duration-150 motion-reduce:transition-none', collapsed && '-rotate-90')}
+            className={cn('h-3 w-3 transition-transform duration-150 motion-reduce:transition-none', collapsed && '-rotate-90')}
             aria-hidden="true"
           />
         </button>
-        {icon && <span className="flex shrink-0 items-center text-surface-500 dark:text-ink-secondary" aria-hidden="true">{icon}</span>}
-        <h2 className="text-xs font-medium text-surface-800 dark:text-ink-primary">{title}</h2>
-        {count !== undefined && <span className="text-xs tabular-nums text-surface-400 dark:text-ink-muted">{count}</span>}
+        {icon && <span className="flex shrink-0 items-center text-ink-secondary" aria-hidden="true">{icon}</span>}
+        <h2 className="text-[13px] font-medium text-ink-label">{title}</h2>
+        {count !== undefined && <span className="text-[13px] font-normal tabular-nums text-ink-secondary">{count}</span>}
       </div>
       {!collapsed && (
-        <div className="divide-y divide-surface-200 border-t border-surface-200 dark:divide-border-subtle dark:border-border-subtle">
+        <div className="flex flex-col py-0.5">
           {children}
         </div>
       )}
@@ -77,13 +72,13 @@ export function ListRow({ leading, title, meta, trailing, actions, onOpen, expan
     <article className={cn('group', className)}>
       <div
         className={cn(
-          'flex min-h-11 items-center gap-3 px-3 py-1.5',
-          onOpen && 'cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-hover',
+          'flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1',
+          onOpen && 'cursor-pointer hover:bg-[var(--lin-row-hover)]',
         )}
         onClick={onOpen}
       >
         {leading && (
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-surface-500 dark:text-ink-secondary" aria-hidden="true">
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center text-ink-secondary" aria-hidden="true">
             {leading}
           </span>
         )}
@@ -95,14 +90,14 @@ export function ListRow({ leading, title, meta, trailing, actions, onOpen, expan
               stop(event)
               onOpen()
             }}
-            className="min-w-0 truncate rounded text-left text-[13px] font-medium text-surface-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-ink-primary"
+            className="min-w-0 truncate rounded text-left text-[13px] font-medium text-ink-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
           >
             {title}
           </button>
         ) : (
-          <span className="min-w-0 truncate text-[13px] font-medium text-surface-900 dark:text-ink-primary">{title}</span>
+          <span className="min-w-0 truncate text-[13px] font-medium text-ink-primary">{title}</span>
         )}
-        {meta && <span className="hidden min-w-0 truncate text-xs text-surface-500 dark:text-ink-muted sm:inline">{meta}</span>}
+        {meta && <span className="hidden min-w-0 truncate text-[13px] font-normal text-ink-secondary sm:inline">{meta}</span>}
         <span className="flex-1" />
         {actions && (
           <span
@@ -112,10 +107,10 @@ export function ListRow({ leading, title, meta, trailing, actions, onOpen, expan
             {actions}
           </span>
         )}
-        {trailing && <span className="shrink-0 text-xs tabular-nums text-surface-500 dark:text-ink-muted">{trailing}</span>}
+        {trailing && <span className="shrink-0 text-xs font-normal tabular-nums text-ink-secondary">{trailing}</span>}
       </div>
       {children && (
-        <div className="border-t border-surface-200 bg-surface-50 px-4 py-3 dark:border-border-subtle dark:bg-surface-900/40">
+        <div className="mx-2 mb-2 rounded-[10px] bg-[var(--lin-card)] px-4 py-3 shadow-[0_0_0_1px_var(--lin-card-ring)]">
           {children}
         </div>
       )}

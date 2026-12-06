@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
+import { Link, MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
+import { useHistoryNavigation } from '@/hooks/useHistoryNavigation'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { PostDetailsPage } from './PostDetailsPage'
 import { postsApi } from '@/services/posts'
@@ -22,6 +23,17 @@ beforeEach(() => {
   ])
 })
 
+// The shell has no back/forward buttons (Linear relies on the browser's): these test-only controls
+// drive the same history provider, so the unsaved-changes guard is still exercised.
+function WithHistoryControls() {
+  const history = useHistoryNavigation()
+  return <>
+    <button type="button" disabled={!history?.canGoBack} onClick={() => history?.go(-1)}>Voltar</button>
+    <button type="button" disabled={!history?.canGoForward} onClick={() => history?.go(1)}>Avançar</button>
+    <Outlet />
+  </>
+}
+
 function mount() {
   render(<MemoryRouter initialEntries={['/history/posts/post-1']}><QueryClientProvider client={new QueryClient()}>
     <Routes><Route path="/history/posts/:id" element={<PostDetailsPage />} /></Routes>
@@ -31,11 +43,11 @@ function mount() {
 it('guards global Forward and saves the draft before resuming history traversal', async () => {
   const save = vi.spyOn(postsApi, 'saveEdit').mockResolvedValue({ id: 'e3', post_id: 'post-1', post_index: 0, content: 'Saved before forward', created_at: '2026-01-03' })
   render(<MemoryRouter initialEntries={['/history']}><QueryClientProvider client={new QueryClient()}>
-    <Routes><Route element={<AppLayout />}>
+    <Routes><Route element={<AppLayout />}><Route element={<WithHistoryControls />}>
       <Route path="/history" element={<Link to="/history/posts/post-1">Open post</Link>} />
       <Route path="/history/posts/:id" element={<PostDetailsPage />} />
       <Route path="/calendar" element={<p>Calendar destination</p>} />
-    </Route></Routes>
+    </Route></Route></Routes>
   </QueryClientProvider></MemoryRouter>)
   fireEvent.click(screen.getByRole('link', { name: 'Open post' }))
   await screen.findByText('First edited')
@@ -60,10 +72,10 @@ it('cancels pending global navigation while a save is still in progress', async 
   let finishSave!: (value: never) => void
   vi.spyOn(postsApi, 'saveEdit').mockImplementation(() => new Promise((resolve) => { finishSave = resolve }))
   render(<MemoryRouter initialEntries={['/history']}><QueryClientProvider client={new QueryClient()}>
-    <Routes><Route element={<AppLayout />}>
+    <Routes><Route element={<AppLayout />}><Route element={<WithHistoryControls />}>
       <Route path="/history" element={<Link to="/history/posts/post-1">Open post</Link>} />
       <Route path="/history/posts/:id" element={<PostDetailsPage />} />
-    </Route></Routes>
+    </Route></Route></Routes>
   </QueryClientProvider></MemoryRouter>)
   fireEvent.click(screen.getByRole('link', { name: 'Open post' }))
   await screen.findByText('First edited')

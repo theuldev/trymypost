@@ -15,7 +15,7 @@ export interface EmptyStateProps {
 export function EmptyState({ title, description, action, icon, className }: EmptyStateProps) {
   return (
     <div className={cn('flex flex-col items-center justify-center gap-1 px-4 py-16 text-center', className)}>
-      <div className="mb-3 text-ink-disabled" aria-hidden="true">
+      <div className="mb-4 text-ink-disabled opacity-70" aria-hidden="true">
         {icon ?? (
           <svg width="96" height="96" viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <ellipse cx="48" cy="28" rx="22" ry="9" />
@@ -26,8 +26,8 @@ export function EmptyState({ title, description, action, icon, className }: Empt
         )}
       </div>
       <p className="text-[13px] font-medium text-ink-secondary">{title}</p>
-      {description && <p className="max-w-sm text-xs text-ink-muted">{description}</p>}
-      {action && <div className="mt-3">{action}</div>}
+      {description && <p className="max-w-sm text-[13px] text-ink-secondary">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   )
 }

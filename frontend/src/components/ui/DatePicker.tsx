@@ -172,7 +172,7 @@ export function DatePicker({
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>
-      {label && <Label id={labelId} htmlFor={triggerId} className="mb-1 text-[12px]">{label}</Label>}
+      {label && <Label id={labelId} htmlFor={triggerId} className="mb-1.5 text-xs">{label}</Label>}
 
       <button
         ref={triggerRef}
@@ -184,26 +184,24 @@ export function DatePicker({
         aria-controls={calendarId}
         aria-expanded={isOpen}
         className={cn(
-          "flex w-full items-center gap-2 rounded-lg border bg-white px-3 py-1.5 text-left text-[13px] transition-colors min-h-8",
-          "border-surface-200 dark:border-border-subtle dark:bg-elevated",
-          "hover:border-surface-300 dark:hover:border-border-hover",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600/50"
+          "lin-select flex h-[30px] w-full items-center gap-2 rounded-lg pl-2.5 pr-2 text-left text-[13px]",
+          isOpen && "lin-select-open"
         )}
       >
-        <Calendar className="h-3.5 w-3.5 shrink-0 text-surface-400" />
+        <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-secondary" />
         <span
           className={cn(
             "flex-1 truncate",
             start
-              ? "text-surface-800 dark:text-ink-primary"
-              : "text-surface-400"
+              ? "text-ink-primary"
+              : "text-ink-disabled"
           )}
         >
           {triggerLabel}
         </span>
         {start && (
           <X
-            className="h-3.5 w-3.5 shrink-0 text-surface-400 hover:text-surface-600"
+            className="h-3.5 w-3.5 shrink-0 text-ink-secondary hover:text-ink-primary"
             onClick={(e) => {
               e.stopPropagation();
               clear();
@@ -218,25 +216,25 @@ export function DatePicker({
           role="dialog"
           aria-label={label ?? (locale === "pt-BR" ? "Selecionar intervalo de datas" : "Select date range")}
           tabIndex={-1}
-          className="absolute right-0 z-50 mt-1 w-64 rounded-xl border border-surface-200 bg-white p-3 shadow-md dark:border-border-subtle dark:bg-elevated"
+          className="lin-popover select-dropdown-enter absolute right-0 z-50 mt-1 w-64 p-3"
         >
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
               onClick={prevMonth}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-surface-500 transition-colors hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover"
+              className="lin-btn-ghost flex h-7 w-7 items-center justify-center rounded-full"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
 
-            <span className="text-xs font-medium text-surface-900 dark:text-ink-primary">
+            <span className="text-[13px] font-medium text-ink-primary">
               {MONTHS[locale][viewMonth]} {viewYear}
             </span>
 
             <button
               type="button"
               onClick={nextMonth}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-surface-500 transition-colors hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover"
+              className="lin-btn-ghost flex h-7 w-7 items-center justify-center rounded-full"
             >
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
@@ -246,7 +244,7 @@ export function DatePicker({
             {WEEKDAYS[locale].map((day, i) => (
               <span
                 key={i}
-                className="py-0.5 text-center text-[10px] font-medium text-surface-400"
+                className="py-0.5 text-center text-[11px] font-medium text-ink-muted"
               >
                 {day}
               </span>
@@ -269,14 +267,14 @@ export function DatePicker({
                   type="button"
                   onClick={() => handleSelectDay(day)}
                   className={cn(
-                    "flex h-7 items-center justify-center rounded-md text-[11px] transition-colors",
+                    "flex h-7 items-center justify-center rounded-md text-xs transition-colors",
                     isStart || isEnd
                       ? "bg-primary-600 font-medium text-white"
                       : inRange
-                        ? "bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-100"
-                        : "text-surface-700 hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover",
+                        ? "bg-primary-600/20 text-ink-primary"
+                        : "text-ink-label hover:bg-[var(--fill-subtle)]",
                     isToday && !isStart && !isEnd && !inRange &&
-                      "ring-1 ring-primary-500/50"
+                      "font-semibold text-primary-500 dark:text-primary-400"
                   )}
                 >
                   {day.getDate()}
@@ -289,7 +287,7 @@ export function DatePicker({
             <button
               type="button"
               onClick={clear}
-              className="mt-2 w-full rounded-full py-1 text-[11px] font-medium text-surface-500 transition-colors hover:bg-surface-100 dark:text-ink-secondary dark:hover:bg-surface-hover"
+              className="lin-btn-ghost mt-2 w-full rounded-full py-1 text-xs font-medium"
             >
               {locale === "pt-BR" ? "Limpar filtro" : "Clear filter"}
             </button>

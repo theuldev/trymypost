@@ -14,7 +14,7 @@ export interface SegmentedControlProps<T extends string> {
   className?: string
 }
 
-/** Segmento no estilo das tabs do Exportar Código (Code / From Post). */
+/** Linear's view switcher: quiet labels, the selected one raised with a hairline. */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -24,7 +24,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div
       className={cn(
-        'flex w-fit items-center gap-1 rounded-full bg-surface-100 p-1 dark:bg-elevated',
+        'flex w-fit items-center gap-2',
         className,
       )}
       role="tablist"
@@ -39,13 +39,11 @@ export function SegmentedControl<T extends string>({
             aria-selected={active}
             onClick={() => onChange(optionValue)}
             className={cn(
-              'flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600',
-              active
-                ? 'bg-white text-surface-900 shadow-sm dark:bg-selected dark:text-ink-primary'
-                : 'text-surface-500 hover:text-surface-700 dark:text-ink-secondary dark:hover:bg-surface-hover dark:hover:text-ink-primary',
+              'lin-tab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600',
+              active && 'lin-tab-active',
             )}
           >
-            {Icon && <Icon className="h-3.5 w-3.5" />}
+            {Icon && <Icon className="h-3.5 w-3.5 opacity-80" />}
             {label}
           </button>
         )

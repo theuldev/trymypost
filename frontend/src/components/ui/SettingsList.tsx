@@ -15,10 +15,10 @@ export function SettingsGroup({ title, description, children, className }: Setti
   return (
     <section aria-labelledby={headingId} className={cn('settings-group space-y-2', className)}>
       <div>
-        <h2 id={headingId} className="text-sm font-semibold text-surface-900 dark:text-ink-primary">{title}</h2>
-        {description && <p className="mt-0.5 text-xs leading-5 text-surface-500 dark:text-ink-secondary">{description}</p>}
+        <h2 id={headingId} className="px-4 text-[15px] font-medium leading-[23px] text-ink-primary">{title}</h2>
+        {description && <p className="mt-0.5 px-4 text-[13px] leading-5 text-ink-secondary">{description}</p>}
       </div>
-      <div className="divide-y divide-surface-200 rounded-xl border border-surface-200 bg-white dark:divide-border-subtle dark:border-border-subtle dark:bg-route">
+      <div className="lin-card divide-y divide-[color:var(--hairline-faint)] rounded-[10px]">
         {children}
       </div>
     </section>
@@ -44,16 +44,16 @@ export function SettingsRow({ title, description, htmlFor, control, children, st
   const Title = htmlFor ? 'label' : 'div'
 
   return (
-    <div className={cn('px-4 py-3', className)}>
+    <div className={cn('flex min-h-[60px] flex-col justify-center p-4', className)}>
       <div className={cn('flex gap-4', stacked ? 'flex-col' : 'items-center justify-between')}>
         <div className="min-w-0 flex-1">
           <Title
             {...(htmlFor ? { htmlFor } : {})}
-            className="block text-[13px] font-medium text-surface-900 dark:text-ink-primary"
+            className="block text-[13px] font-medium text-ink-primary"
           >
             {title}
           </Title>
-          {description && <p className="mt-0.5 text-xs leading-5 text-surface-500 dark:text-ink-secondary">{description}</p>}
+          {description && <p className="mt-[3px] text-xs leading-[15px] text-ink-secondary">{description}</p>}
         </div>
         {control && <div className={cn(stacked ? 'w-full' : 'min-w-0 max-w-[16rem] shrink-0')}>{control}</div>}
       </div>

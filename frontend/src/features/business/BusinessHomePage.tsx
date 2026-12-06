@@ -23,7 +23,7 @@ export function KitList({ kits }: { kits: VideoKit[] }) {
 export function BusinessHomePage({ history = false }: { history?: boolean }) {
   const profile = useQuery({ queryKey: ['company-profile'], queryFn: businessApi.profile })
   const kits = useQuery({ queryKey: ['video-kits'], queryFn: businessApi.list, refetchInterval: 5000 })
-  return <PageContent><PageHeader eyebrow="Business Mode" title={history ? 'Histórico de kits' : profile.data?.name || 'Seu espaço empresarial'}
+  return <PageContent><PageHeader placement="header" eyebrow="Business Mode" title={history ? 'Histórico de kits' : profile.data?.name || 'Seu espaço empresarial'}
     description={history ? 'Retome, revise e exporte os materiais da sua empresa.' : 'Transforme seus vídeos em conteúdo com a voz da sua empresa.'}
     actions={<Link to="/business/create"><Button leftIcon={<Plus className="h-4 w-4" />}>Criar conteúdo</Button></Link>} />
     <div className="space-y-6">

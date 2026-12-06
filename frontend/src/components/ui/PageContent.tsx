@@ -21,7 +21,7 @@ export function PageContent({
   className,
 }: PageContentProps) {
   return (
-    <div className={cn('mx-auto w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8', widthClasses[width], className)}>
+    <div className={cn('mx-auto w-full min-w-0 px-4 py-6 sm:px-8 sm:py-8', widthClasses[width], className)}>
       {children}
     </div>
   )

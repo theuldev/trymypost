@@ -37,15 +37,15 @@ export function Switch({
         onClick={() => onChange(!checked)}
         disabled={disabled}
         className={cn(
-          'relative mt-0.5 inline-flex h-5 w-9 shrink-0',
+          'relative mt-0.5 inline-flex h-5 w-[30px] shrink-0',
           'items-center rounded-full',
           'transition-colors duration-150',
           'focus:outline-none focus-visible:ring-2',
-          'focus-visible:ring-primary-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-surface-900',
+          'focus-visible:ring-primary-600 focus-visible:ring-offset-1 focus-visible:ring-offset-[rgb(var(--route-background))]',
 
           checked
             ? 'bg-primary-600'
-            : 'bg-surface-200 dark:bg-surface-700',
+            : 'bg-[var(--lin-switch-off)]',
 
           'disabled:cursor-not-allowed disabled:opacity-50'
         )}
@@ -53,10 +53,9 @@ export function Switch({
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none block h-3.5 w-3.5 rounded-full',
-            checked ? 'bg-[rgb(var(--text-on-action))]' : 'bg-white',
+            'pointer-events-none block h-3.5 w-3.5 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.3)]',
             'transition-transform duration-150 motion-reduce:transition-none',
-            checked ? 'translate-x-4' : 'translate-x-1'
+            checked ? 'translate-x-[13px]' : 'translate-x-[3px]'
           )}
         />
       </button>
@@ -67,8 +66,8 @@ export function Switch({
             <span
               id={`${switchId}-label`}
               className={cn(
-                'block text-xs font-medium',
-                'text-surface-700 dark:text-ink-secondary',
+                'block text-[13px] font-medium',
+                'text-ink-primary',
                 'cursor-pointer'
               )}
             >
@@ -79,7 +78,7 @@ export function Switch({
           {description && (
             <p
               id={`${switchId}-description`}
-              className="mt-0.5 text-[11px] leading-relaxed text-surface-500 dark:text-ink-secondary"
+              className="mt-0.5 text-xs leading-relaxed text-ink-secondary"
             >
               {description}
             </p>

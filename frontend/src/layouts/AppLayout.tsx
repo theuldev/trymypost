@@ -5,6 +5,7 @@ import { useUIStore } from '@/store'
 import { Sidebar, type SidebarProps } from '@/components/layout/Sidebar'
 import { Header, type HeaderProps } from '@/components/layout/Header'
 import { NavigationHistoryProvider } from '@/components/layout/NavigationHistoryProvider'
+import { HeaderSlotsContext, type HeaderSlots } from '@/components/layout/HeaderSlots'
 import { useTranslation } from '@/i18n'
 import { PageContent } from '@/components/ui/PageContent'
 import { OrganizerBackground } from '@/features/organizer/OrganizerBackground'
@@ -47,10 +48,26 @@ export function WorkspaceShell({ pathname, activeTabId, renderHeader = props => 
       : window.innerWidth >= 1024,
   )
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [slots, setSlots] = useState<HeaderSlots>({ title: null, actions: null })
   const drawerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const titleSlotRef = useCallback((node: HTMLDivElement | null) => setSlots((current) => current.title === node ? current : { ...current, title: node }), [])
+  const actionsSlotRef = useCallback((node: HTMLDivElement | null) => setSlots((current) => current.actions === node ? current : { ...current, actions: node }), [])
 
-  useEffect(() => { setDrawerOpen(false) }, [activeTabId])
+  useEffect(() => { setDrawerOpen(false) }, [activeTabId, pathname])
+
+  // Linear's shortcut: "[" shows or hides the sidebar (outside text fields).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '[' || event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      event.preventDefault()
+      toggleSidebar()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [toggleSidebar])
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') {
@@ -117,7 +134,8 @@ export function WorkspaceShell({ pathname, activeTabId, renderHeader = props => 
 
 
   return (
-    <div className="app-shell flex h-screen w-full flex-col overflow-hidden bg-app">
+    <HeaderSlotsContext.Provider value={slots}>
+    <div className="app-shell flex h-screen w-full overflow-hidden bg-app" data-sidebar={isDesktop ? 'desktop' : 'drawer'}>
       <a
         href="#main-content"
         onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}
@@ -135,19 +153,18 @@ export function WorkspaceShell({ pathname, activeTabId, renderHeader = props => 
         />
       )}
 
-      {renderHeader({ isDesktop, sidebarOpen, drawerOpen, menuButtonRef, onSidebarToggle: toggleSidebar, onDrawerToggle: () => setDrawerOpen(open => !open) })}
-
-      <div className="workspace-body flex min-h-0 flex-1">
       {isDesktop && (
         // Slot forwards refs to Sidebar without reading their current values.
         // eslint-disable-next-line react-hooks/refs
         renderSidebar({ variant: 'desktop', isOpen: sidebarOpen, onClose: closeDrawer })
       )}
 
+      {/* Linear layout: the sidebar sits on the frame and the page lives in an inset panel with its own header. */}
       <div className="desktop-workspace-panel app-route-wrapper flex min-w-0 flex-1 flex-col overflow-hidden">
+        {renderHeader({ isDesktop, sidebarOpen, drawerOpen, menuButtonRef, titleSlotRef, actionsSlotRef, onSidebarToggle: toggleSidebar, onDrawerToggle: () => setDrawerOpen(open => !open) })}
         <main id="main-content" tabIndex={-1} className={children ? 'min-h-0 flex-1 overflow-hidden focus:outline-none' : 'workspace-canvas min-h-0 flex-1 overflow-y-auto focus:outline-none'} data-home={pathname === '/' || pathname === '/playground'}>
           {children || <div className="route-surface-enter min-w-0">
-            <PageContent width="full" className="p-0 sm:px-0 lg:px-0">
+            <PageContent width="full" className="p-0 sm:p-0">
               <Suspense
                 fallback={
                   <div
@@ -165,12 +182,12 @@ export function WorkspaceShell({ pathname, activeTabId, renderHeader = props => 
           </div>}
         </main>
       </div>
-      </div>
 
       {!isDesktop && drawerOpen && (
         // eslint-disable-next-line react-hooks/refs -- Forwarding a ref to the slot's Sidebar element.
         renderSidebar({ ref: drawerRef, variant: 'drawer', isOpen: true, onClose: closeDrawer })
       )}
     </div>
+    </HeaderSlotsContext.Provider>
   )
 }

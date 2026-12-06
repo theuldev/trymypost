@@ -167,16 +167,16 @@ export function Modal({
   return createPortal((
     <>
       <div
-        className="modal-overlay fixed inset-0 z-50 bg-surface-950/40"
+        className="modal-overlay fixed inset-0 z-50 bg-[var(--lin-overlay)]"
         onClick={closeOnOverlayClick ? onClose : undefined}
         aria-hidden="true"
       />
-      <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="pointer-events-none fixed inset-0 z-50 flex items-start justify-center p-3 pt-[13vh] max-sm:items-center max-sm:pt-3">
         <div
           ref={dialogRef}
           className={cn(
             'modal-content pointer-events-auto flex w-full min-w-0 flex-col overflow-hidden',
-            'max-h-[calc(100dvh-2rem)] rounded-xl border border-surface-200 bg-route dark:border-border-subtle dark:bg-elevated',
+            'max-h-[calc(100dvh-2rem)] rounded-[16px] bg-[var(--lin-modal)] text-ink-label shadow-[0_0_0_1px_var(--lin-card-ring),var(--lin-shadow-modal)] sm:max-h-[76vh]',
             sizeClasses[size],
           )}
           role="dialog"
@@ -186,15 +186,15 @@ export function Modal({
           tabIndex={-1}
         >
           {hasHeader && (
-            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-surface-200 px-5 py-4 dark:border-border-subtle">
+            <div className="flex shrink-0 items-start justify-between gap-3 px-5 pb-1 pt-4">
               <div className="min-w-0">
                 {title && (
-                  <h2 id={titleId} className="break-words text-[15px] font-semibold text-surface-900 dark:text-ink-primary">
+                  <h2 id={titleId} className="break-words text-[15px] font-semibold leading-6 text-ink-primary">
                     {title}
                   </h2>
                 )}
                 {description && (
-                  <p id={descriptionId} className="mt-1 break-words text-[13px] leading-5 text-surface-600 dark:text-ink-secondary">
+                  <p id={descriptionId} className="mt-0.5 break-words text-[13px] leading-5 text-ink-secondary">
                     {description}
                   </p>
                 )}
@@ -205,7 +205,7 @@ export function Modal({
                   size="sm"
                   onClick={onClose}
                   aria-label={t('common.close')}
-                  className="shrink-0"
+                  className="-mr-1.5 h-7 w-7 shrink-0 px-0"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </Button>
@@ -213,12 +213,12 @@ export function Modal({
             </div>
           )}
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3 scrollbar-thin">
             {children}
           </div>
 
           {footer && (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-surface-200 px-5 py-3 dark:border-border-subtle">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 px-4 pb-3 pt-1">
               {footer}
             </div>
           )}

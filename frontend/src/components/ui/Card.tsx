@@ -9,12 +9,13 @@ export interface CardProps {
   onClick?: React.MouseEventHandler<HTMLDivElement>
 }
 
+/** Linear's card (settings sections): a raised fill with a faint ring and a 10px radius. */
 export const Card = forwardRef<HTMLDivElement, CardProps>(
   ({ variant = 'default', padding = 'md', className, children, ...props }, ref) => {
     const variantClasses = {
-      default: 'bg-white dark:bg-route border border-surface-200 dark:border-border-subtle',
-      bordered: 'bg-white dark:bg-route border border-surface-300 dark:border-border-hover',
-      elevated: 'bg-white dark:bg-elevated border border-surface-200 dark:border-border-subtle',
+      default: 'lin-card',
+      bordered: 'lin-card',
+      elevated: 'lin-card shadow-md',
     }
 
     const paddingClasses = {
@@ -27,7 +28,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
-        className={cn('min-w-0 rounded-xl', variantClasses[variant], paddingClasses[padding], className)}
+        className={cn('min-w-0 rounded-[10px]', variantClasses[variant], paddingClasses[padding], className)}
         {...props}
       >
         {children}
@@ -40,7 +41,7 @@ Card.displayName = 'Card'
 
 export const CardHeader = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => (
-    <div ref={ref} className={cn('px-4 py-3 border-b border-surface-200 dark:border-border-subtle', className)} {...props}>
+    <div ref={ref} className={cn('border-b border-[color:var(--hairline-faint)] px-4 py-3', className)} {...props}>
       {children}
     </div>
   )
@@ -60,7 +61,7 @@ CardBody.displayName = 'CardBody'
 
 export const CardFooter = forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
   ({ className, children, ...props }, ref) => (
-    <div ref={ref} className={cn('px-4 py-3 border-t border-surface-200 dark:border-border-subtle bg-surface-50 dark:bg-elevated rounded-b-xl flex items-center gap-3', className)} {...props}>
+    <div ref={ref} className={cn('flex items-center gap-3 rounded-b-[10px] border-t border-[color:var(--hairline-faint)] px-4 py-3', className)} {...props}>
       {children}
     </div>
   )

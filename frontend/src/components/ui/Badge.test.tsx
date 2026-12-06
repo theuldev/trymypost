@@ -5,21 +5,32 @@ import { Badge } from './Badge'
 
 describe('Badge', () => {
   it.each([
-    ['primary', 'dark:bg-primary-900'],
-    ['success', 'dark:bg-emerald-900'],
-    ['warning', 'dark:bg-amber-900'],
-    ['danger', 'dark:bg-red-900'],
-  ] as const)('uses a solid state color for the %s variant', (variant, solidBackground) => {
+    ['primary', '--status-indigo'],
+    ['success', '--status-green'],
+    ['warning', '--status-yellow'],
+    ['danger', '--status-red'],
+  ] as const)('marks the %s state with a colored dot on a hairline pill', (variant, token) => {
     render(<Badge variant={variant}>{variant}</Badge>)
     const badge = screen.getByText(variant)
 
-    expect(badge).toHaveClass(solidBackground)
-    expect(badge.className).not.toMatch(/(?:bg|border|text)-[^ ]+\/\d+/)
+    expect(badge).toHaveClass('rounded-full', 'border-[color:var(--hairline)]', 'text-ink-secondary')
+    const dot = badge.querySelector('.lin-dot')
+    expect(dot).not.toBeNull()
+    expect(dot?.className).toContain(token)
+    expect(dot).toHaveAttribute('aria-hidden', 'true')
   })
 
-  it('keeps outline labels on an opaque neutral surface', () => {
-    render(<Badge variant="outline">Label</Badge>)
+  it('keeps neutral and outline labels plain, without a state dot', () => {
+    render(<><Badge variant="outline">Label</Badge><Badge>Tag</Badge></>)
 
-    expect(screen.getByText('Label')).toHaveClass('bg-surface-100', 'dark:bg-elevated')
+    expect(screen.getByText('Label').querySelector('.lin-dot')).toBeNull()
+    expect(screen.getByText('Tag').querySelector('.lin-dot')).toBeNull()
+  })
+
+  it('keeps Linear label sizes even when a caller asks for smaller text', () => {
+    render(<Badge size="sm" className="text-[10px]">Small</Badge>)
+
+    expect(screen.getByText('Small')).toHaveClass('text-[11px]')
+    expect(screen.getByText('Small')).not.toHaveClass('text-[10px]')
   })
 })

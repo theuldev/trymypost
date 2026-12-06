@@ -118,7 +118,7 @@ export function AuditPage() {
     <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-2xl text-center mb-8">
-          <PageHeader
+          <PageHeader placement="header"
             title={t("audit.title")}
             description={t("audit.subtitle")}
             leading={<List className="h-5 w-5" aria-hidden="true" />}

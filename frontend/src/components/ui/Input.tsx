@@ -42,7 +42,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="mb-1 block text-[12px] font-medium text-surface-700 dark:text-ink-secondary"
+            className="mb-1.5 block text-xs font-medium text-ink-label"
           >
             {label}
           </label>
@@ -55,20 +55,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           type={type}
           value={value}
           className={cn(
-            'w-full min-h-9 px-3 py-1.5',
+            'lin-field w-full min-h-8 px-2.5 py-1',
             'rounded-lg',
-            'border bg-white dark:border-border-subtle dark:bg-elevated',
-            'text-[13px] text-surface-800 dark:text-ink-primary',
-            'placeholder:text-surface-400 dark:placeholder:text-ink-muted',
-            'transition-colors duration-150',
-            'focus:outline-none',
-            'focus-visible:ring-2',
-            'focus-visible:ring-primary-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-route',
-            'disabled:cursor-not-allowed',
-            'disabled:opacity-50',
-            error
-              ? 'border-red-600 focus-visible:ring-red-600'
-              : 'border-surface-200 dark:border-border-subtle hover:border-surface-300 dark:hover:border-border-hover'
+            'text-[13px]',
+            'placeholder:text-ink-disabled'
           )}
           aria-invalid={error ? 'true' : 'false'}
           onChange={(e) => onChange?.(e.target.value)}
@@ -77,16 +67,16 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
         {/* Hint / Error */}
         {(hint || error) && (
-          <div className="mt-1">
+          <div className="mt-1.5">
             {error ? (
               <p
-                className="text-[11px] leading-relaxed text-red-600 dark:text-red-400"
+                className="text-xs text-red-600 dark:text-red-400"
                 role="alert"
               >
                 {error}
               </p>
             ) : (
-              <p className="text-[11px] leading-relaxed text-surface-400 dark:text-ink-primary0">
+              <p className="text-xs text-ink-secondary">
                 {hint}
               </p>
             )}
@@ -137,7 +127,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         {label && (
           <label
             htmlFor={textareaId}
-            className="mb-1 block text-[12px] font-medium text-surface-700 dark:text-ink-secondary"
+            className="mb-1.5 block text-xs font-medium text-ink-label"
           >
             {label}
           </label>
@@ -150,22 +140,11 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           value={value}
           maxLength={maxLength}
           className={cn(
-            'w-full min-h-[88px] px-3 py-2',
+            'lin-field w-full min-h-[88px] px-2.5 py-2',
             'rounded-lg',
-            'border bg-white dark:bg-surface-900',
             'text-[13px] leading-relaxed',
-            'text-surface-800 dark:text-ink-primary',
-            'placeholder:text-surface-400 dark:placeholder:text-ink-muted',
-            'resize-y',
-            'transition-colors duration-150',
-            'focus:outline-none',
-            'focus-visible:ring-2',
-            'focus-visible:ring-primary-600/50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-route',
-            'disabled:cursor-not-allowed',
-            'disabled:opacity-50',
-            error
-              ? 'border-red-600 focus-visible:ring-red-600'
-              : 'border-surface-200 dark:border-border-subtle hover:border-surface-300 dark:hover:border-border-hover'
+            'placeholder:text-ink-disabled',
+            'resize-y'
           )}
           aria-invalid={error ? 'true' : 'false'}
           onChange={(e) => onChange?.(e.target.value)}
@@ -174,17 +153,17 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
 
         {/* Hint / Counter / Error */}
         {(hint || error || maxLength) && (
-          <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="mt-1.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
               {error ? (
                 <p
-                  className="text-[11px] leading-relaxed text-red-600 dark:text-red-400"
+                  className="text-xs text-red-600 dark:text-red-400"
                   role="alert"
                 >
                   {error}
                 </p>
               ) : hint ? (
-                <p className="text-[11px] leading-relaxed text-surface-400 dark:text-ink-primary0">
+                <p className="text-xs text-ink-secondary">
                   {hint}
                 </p>
               ) : null}
@@ -196,7 +175,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
                   'shrink-0 text-[10px]',
                   length > maxLength
                     ? 'text-red-500'
-                    : 'text-surface-400 dark:text-ink-primary0'
+                    : 'text-ink-muted'
                 )}
               >
                 {length}/{maxLength}
@@ -226,7 +205,7 @@ export const Label = forwardRef<HTMLLabelElement, LabelProps>(
       htmlFor={targetId}
       className={cn(
         'block text-xs font-medium',
-        'text-surface-700 dark:text-ink-secondary',
+        'text-ink-label',
         className
       )}
       {...rest}
@@ -284,7 +263,7 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
         {label && (
           <label
             htmlFor={inputId}
-            className="mb-1 block text-xs font-medium text-surface-700 dark:text-ink-secondary"
+            className="mb-1.5 block text-xs font-medium text-ink-label"
           >
             {label}
           </label>
@@ -309,30 +288,20 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
 
           <div
             className={cn(
-              'flex min-h-8 items-center gap-2',
-              'rounded-lg',
-              'border px-3 py-1.5',
-              'bg-white dark:bg-elevated',
-              'transition-colors duration-150',
-
+              'lin-field flex min-h-8 items-center gap-2',
+              'rounded-md px-2.5 py-1',
               disabled && 'cursor-not-allowed opacity-50',
-
-              error
-                ? 'border-red-500'
-                : cn(
-                    'border-surface-200 dark:border-border-subtle',
-                    'hover:border-surface-300 dark:hover:border-border-hover'
-                  )
+              error && '!border-red-500'
             )}
           >
             {/* Icon */}
             <Upload
-              className="h-3.5 w-3.5 shrink-0 text-surface-400 dark:text-ink-primary0"
+              className="h-3.5 w-3.5 shrink-0 text-ink-secondary"
               aria-hidden="true"
             />
 
             {/* Filename */}
-            <span className="min-w-0 flex-1 truncate text-[13px] text-surface-700 dark:text-ink-secondary">
+            <span className="min-w-0 flex-1 truncate text-[13px] text-ink-label">
               {value
                 ? value.name
                 : multiple
@@ -344,16 +313,16 @@ export const FileInput = forwardRef<HTMLInputElement, FileInputProps>(
 
         {/* Hint / Error */}
         {(hint || error) && (
-          <div className="mt-1">
+          <div className="mt-1.5">
             {error ? (
               <p
-                className="text-[11px] leading-relaxed text-red-600 dark:text-red-400"
+                className="text-xs text-red-600 dark:text-red-400"
                 role="alert"
               >
                 {error}
               </p>
             ) : (
-              <p className="text-[11px] leading-relaxed text-surface-400 dark:text-ink-primary0">
+              <p className="text-xs text-ink-secondary">
                 {hint}
               </p>
             )}

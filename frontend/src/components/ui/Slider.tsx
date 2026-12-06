@@ -37,11 +37,11 @@ export const Slider = forwardRef<HTMLInputElement, SliderProps>(
           <label className="flex items-center justify-between text-xs mb-1">
             <Label className="mb-0 text-xs flex items-center gap-1.5">
               {label}
-              <span className="text-[10px] text-surface-400 font-medium">
+              <span className="text-[11px] font-medium text-ink-muted">
                 {minLabel ?? min} - {maxLabel ?? max}
               </span>
             </Label>
-            <span className="text-xs font-mono font-medium text-primary-600 dark:text-primary-400 min-w-[3.5rem] text-right">
+            <span className="min-w-[3.5rem] text-right font-mono text-xs font-medium text-ink-label">
               {typeof value === 'number' ? value.toLocaleString() : value}
             </span>
           </label>
@@ -57,7 +57,7 @@ export const Slider = forwardRef<HTMLInputElement, SliderProps>(
           onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange?.(Number(e.target.value))}
           disabled={disabled}
           className={cn(
-            'w-full h-1.5 bg-surface-200 dark:bg-surface-800 rounded-lg appearance-none cursor-pointer accent-primary-600',
+            'h-1 w-full cursor-pointer appearance-none rounded-full bg-[var(--fill-strong)] accent-primary-600',
             disabled && 'opacity-50 cursor-not-allowed'
           )}
           {...rest}

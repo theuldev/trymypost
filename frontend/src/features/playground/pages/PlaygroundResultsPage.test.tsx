@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { HashRouter, Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, Link, MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { useHistoryNavigation } from '@/hooks/useHistoryNavigation'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { PlaygroundResultsPage } from './PlaygroundResultsPage'
 import { postsApi } from '@/services/posts'
@@ -20,6 +21,17 @@ beforeEach(() => {
   })
   vi.spyOn(postsApi, 'getDetail').mockResolvedValue({ id: 'post-1', topic: 'Topic', posts_data: [] } as never)
 })
+
+// The shell has no back/forward buttons (Linear relies on the browser's): these test-only controls
+// drive the same history provider, so the unsaved-draft guard is still exercised.
+function WithHistoryControls() {
+  const history = useHistoryNavigation()
+  return <>
+    <button type="button" disabled={!history?.canGoBack} onClick={() => history?.go(-1)}>Voltar</button>
+    <button type="button" disabled={!history?.canGoForward} onClick={() => history?.go(1)}>Avançar</button>
+    <Outlet />
+  </>
+}
 
 it('saves variation two with index one and keeps typed text during a delayed edits fetch', async () => {
   let resolveEdits!: (edits: never[]) => void
@@ -146,10 +158,10 @@ it('cancels and discards a global Back request without losing forward history', 
   vi.spyOn(postsApi, 'getEdits').mockResolvedValue([])
   window.history.replaceState({}, '', '#/playground')
   render(<HashRouter><QueryClientProvider client={new QueryClient()}>
-    <Routes><Route element={<AppLayout />}>
+    <Routes><Route element={<AppLayout />}><Route element={<WithHistoryControls />}>
       <Route path="/playground" element={<Link to="/playground/results">Open result</Link>} />
       <Route path="/playground/results" element={<PlaygroundResultsPage />} />
-    </Route></Routes>
+    </Route></Route></Routes>
   </QueryClientProvider></HashRouter>)
   fireEvent.click(screen.getByRole('link', { name: 'Open result' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Editar post' }))
