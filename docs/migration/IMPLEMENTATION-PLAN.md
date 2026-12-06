@@ -125,6 +125,11 @@ the desktop repository). It is ported to the web in stages; each stage has its o
 | S3 | AI captions per platform (per-user queue) | **done** — see below |
 | S4 | YouTube publishing | **done** — see below |
 | S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | **done** — see below |
+| S6 | YouTube against a real Google account (runbook, fixes, README "configure YouTube") | planned — needs a real Google Cloud project |
+| S7 | Shared publishing layer (OAuth transactions, worker, hub, request helpers; status panel and OAuth hook in the UI) | **done** — see below |
+| S8–S9 | Instagram Reels publishing (Instagram API with Instagram Login, signed temporary video URL), backend then UI | planned |
+| S10 | New YouTube features (cover from a video frame, optional revoke on disconnect, default playlist) | planned |
+| S11 | Instagram against a real account, docs | planned |
 
 **S2 — what changed from the desktop code**
 
@@ -222,6 +227,28 @@ the desktop repository). It is ported to the web in stages; each stage has its o
 - Verified in a browser (Edge) against a real backend with a temporary database: list grouped by status, calendar (free
   posting slots, a scheduled post, the "no date" tray), post editor and Settings. Not exercised: a real Google/Drive/YouTube
   connection.
+
+**S7 — Shared publishing layer**
+
+A refactor with no change of behaviour, so the next platform (Instagram) is built on the same pieces as YouTube:
+
+- `integrations/oauth_transactions.py` (`OAuthTransactionBook`): the redirect-flow bookkeeping that was inside
+  `GoogleOAuthManager` (one pending transaction per account, `state` found in constant time, single use, ten
+  minutes, `status`/`cancel` for the owner only). `GoogleOAuthManager` keeps its public API and delegates to it; the
+  Gmail flow is untouched.
+- `application/organizer/publishing/`: `PublishWorker` (owner guard, loop, startup recovery, shared gate per step,
+  temporary folders, `fetch_and_probe` from Drive), `PublishHub` (one login and one worker per account, OAuth manager,
+  loops, shutdown) and `requests` (post, channel and login state for the request side). `YoutubeEngine` and
+  `YoutubeHub` are now subclasses that keep only what is YouTube's.
+- `PostViews` applies a list of per-platform decorators (today only `youtube`).
+- Frontend: `components/publishing/PublishStatusPanel` (working / done / failed / unknown states, with
+  `data-publish-status` and `data-platform`) under `YoutubePublishPanel`, and `useOAuthConnect` under
+  `useYoutubeConnect` and `useDriveConnect`. `ChannelEditor` keeps its `youtube` prop for now; it gets a generic
+  panel slot with the Instagram panel (S9).
+- Tests: no existing assertion was changed. Backend: every YouTube suite, Google OAuth, Gmail OAuth, Drive (routes,
+  tenancy, lifespan), organizer (API, tenancy), captions tenancy and architecture pass (947 tests), plus the new
+  `test_oauth_transactions` (10). Frontend: the organizer and settings suites pass (688 tests). The rest of the
+  backend suite (RAG, resumes, jobs), which this change does not touch, was not re-run.
 
 **Not done / known gaps of the organizer port**
 
