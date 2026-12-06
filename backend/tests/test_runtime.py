@@ -41,6 +41,26 @@ def test_main_accepts_explicit_host_and_port(monkeypatch: pytest.MonkeyPatch) ->
     assert calls[0][1]["port"] == 18123
 
 
+def test_reload_follows_the_source_but_never_the_virtual_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pathlib import Path
+
+    from uvicorn.config import Config
+    from uvicorn.supervisors.watchfilesreload import FileFilter
+
+    calls = []
+    monkeypatch.setattr(entrypoint.uvicorn, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+
+    entrypoint.main(["--reload"])
+
+    (app,), options = calls[0]
+    assert options["reload"] is True
+    assert options["reload_excludes"] == [str(Path(sys.prefix).resolve())]
+    # The filter uvicorn builds from these options: what restarts the server and what does not.
+    restarts = FileFilter(Config(app, reload=True, reload_excludes=options["reload_excludes"]))
+    assert restarts(Path(entrypoint.__file__).resolve())  # a change to the code
+    assert not restarts(Path(sys.prefix).resolve() / "Lib" / "site-packages" / "openai" / "types" / "video_model.py")
+
+
 def test_http_app_imports_with_a_clean_data_directory(tmp_path) -> None:
     environment = os.environ.copy()
     for name in ("DATABASE_URL", "MEDIA_DIR", "VECTOR_STORE_PATH", "API_PREFIX"):

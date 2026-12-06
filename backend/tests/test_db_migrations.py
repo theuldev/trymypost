@@ -184,3 +184,21 @@ def test_partially_migrated_schema_preserves_rows_and_adds_missing_columns(
     assert _revision(database) == HEAD_REVISION
     assert settings_row == ("7", "OPENAI", "legacy-key-marker", "search-key-marker")
     assert task_row == ("task-legacy", "pending", "queued", "legacy", None)
+
+
+def test_running_the_migrations_does_not_silence_the_loggers_that_already_exist(tmp_path: Path) -> None:
+    # alembic's env.py loads logging from alembic.ini, which names only alembic and sqlalchemy. With the stdlib
+    # default that disables every other existing logger: uvicorn then never printed "Application startup
+    # complete" (or a single request line) and the API looked like it had not started.
+    _run_service_code(
+        tmp_path / "data",
+        "import asyncio, logging; "
+        "uvicorn_errors = logging.getLogger('uvicorn.error'); "
+        "uvicorn_access = logging.getLogger('uvicorn.access'); "
+        "application = logging.getLogger('trymypost_ai.transport.http.app'); "
+        "from trymypost_ai.infrastructure.db.session import init_db; "
+        "asyncio.run(init_db()); "
+        "assert not uvicorn_errors.disabled, 'uvicorn.error was silenced'; "
+        "assert not uvicorn_access.disabled, 'uvicorn.access was silenced'; "
+        "assert not application.disabled, 'the application loggers were silenced'",
+    )
