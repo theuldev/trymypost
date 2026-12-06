@@ -36,6 +36,7 @@ export function Header({
     ['/business/company-profile', 'sidebar.companyProfile'],
     ['/business/create', 'sidebar.businessCreate'],
     ['/business/history', 'sidebar.businessHistory'],
+    ['/business/posts', 'sidebar.businessPosts'],
     ['/business/kits', 'sidebar.businessCreate'],
     ['/business', 'sidebar.businessHome'],
     ['/emails/history', 'sidebar.emailHistory'],

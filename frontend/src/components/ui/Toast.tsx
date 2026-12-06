@@ -6,6 +6,8 @@ export interface ToastItem {
   type: "success" | "error" | "warning" | "info";
   message: string;
   duration?: number;
+  /** Optional button after the message (for example "Undo"). The toast closes once it has run. */
+  action?: { label: string; onClick: () => void };
 }
 
 export type ToastProps = ToastItem;
@@ -49,6 +51,19 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
               {toast.message}
             </p>
           </div>
+
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action?.onClick();
+                onRemove(toast.id);
+              }}
+              className="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium text-primary-600 transition-colors hover:bg-primary-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-primary-400"
+            >
+              {toast.action.label}
+            </button>
+          )}
 
           <button
             type="button"

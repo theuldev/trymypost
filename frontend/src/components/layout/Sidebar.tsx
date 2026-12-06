@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Database,
   Image,
+  KanbanSquare,
   Settings,
   Mail,
   Inbox,
@@ -64,6 +65,7 @@ const businessSections = [{ key: 'business', items: [
   { key: 'businessHome', href: '/business', icon: LayoutDashboard, end: true },
   { key: 'businessCreate', href: '/business/create', icon: Image, end: true },
   { key: 'businessHistory', href: '/business/history', icon: History },
+  { key: 'businessPosts', href: '/business/posts', icon: KanbanSquare },
   { key: 'companyProfile', href: '/business/company-profile', icon: Settings },
 ] }]
 

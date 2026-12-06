@@ -124,7 +124,7 @@ the desktop repository). It is ported to the web in stages; each stage has its o
 | S2 | Google Drive: web OAuth (redirect + PKCE + state, per-user credentials via `EncryptedFileCredentialStore`), folder mapping, per-user sync loop, moves on "posted", thumbnails | **done** — see below |
 | S3 | AI captions per platform (per-user queue) | **done** — see below |
 | S4 | YouTube publishing | **done** — see below |
-| S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | pending |
+| S5 | Frontend (`features/organizer`: list, calendar, editor, slots, settings, "Empresa" navigation) | **done** — see below |
 
 **S2 — what changed from the desktop code**
 
@@ -200,5 +200,35 @@ the desktop repository). It is ported to the web in stages; each stage has its o
   shared gate, loops, callback, access between accounts). The two owner guards and the gate were checked by
   disabling each: the tests fail.
 
-Notes for S5+: the desktop engines were per-process singletons; on the web each must run as the account that owns the
-work (`use_user`), like the task runner. The `youtube` block of a post is a "not connected" placeholder until S4.
+**S5 — Frontend**
+
+- The organizer lives in the company mode: `/business/posts` (menu item "Organizador de posts", tab title, header) and a
+  new "Organizador de posts" tab in Settings (company mode only): fixed posting times, Google Drive (connection, folder
+  mapping, options), AI captions, YouTube and reminders. Each block saves itself.
+- Built on the components the web app already has (`Button`, `Modal`, `Select`, `Switch`, `IconButton`, `PageContent`,
+  `PageHeader`, `Card` look, `useAuthenticatedMedia` for thumbnails behind the login). Additions are optional props or
+  new files only: `Modal` (`footer`, `2xl`), `Switch` (`ariaLabel`), toast `action` (the "undo" after marking a post
+  as posted), `registerTranslations` in `@/i18n`, and four small presentational components in the same style
+  (`ListGroup`/`ListRow`, `SettingsGroup`/`SettingsRow`, `EmptyState`) plus a generic calendar grid
+  (`components/calendar`, month/week, drag and drop).
+- Web instead of the Tauri shell: links open in a new tab; the OAuth start opens the Google consent page in a new tab
+  and polls the transaction (like the Gmail card). Because the server finishes the sign-in, the Drive and YouTube forms
+  show the redirect URI to register in the person's Google OAuth client (`GET .../oauth/redirect-uri`).
+- `OrganizerBackground` (follows the Drive sync, fires posting reminders with the browser's notifications) is mounted
+  once in the layout for the company mode.
+- Rewritten because the recovered UI was older than the final one: the AI messages no longer name Google (failure
+  texts, the "speech model is downloaded" note for providers that are not Google, the "not configured" text) and the
+  privacy texts say the work happens on the server.
+- Verified in a browser (Edge) against a real backend with a temporary database: list grouped by status, calendar (free
+  posting slots, a scheduled post, the "no date" tray), post editor and Settings. Not exercised: a real Google/Drive/YouTube
+  connection.
+
+**Not done / known gaps of the organizer port**
+
+- Nothing was exercised against the real Google Drive, YouTube or an AI provider: the backend tests use fakes and the
+  screens were checked against a real backend with fake data only. A first real connection is the next thing to try.
+- `faster-whisper` (speech for AI providers that are not Google) is optional and not installed by default.
+- The recovered AI components were older than the final desktop version; their texts were updated, but their exact
+  final layout could not be recovered.
+- The desktop's per-process engines became per-account ones; run a single API worker (SQLite, and the loops live in
+  the process).

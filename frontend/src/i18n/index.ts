@@ -16,6 +16,8 @@ import { jobAnalysisDict } from "@/features/job-analysis/i18n";
 import { resumeEvaluationDict } from "@/features/resume-evaluation/i18n";
 import { resumeContextDict } from '@/features/resume-evaluation/contextI18n';
 import { authDict } from '@/features/auth/i18n';
+// Only what the always-mounted organizer background needs; the rest registers itself with the organizer chunks (see i18nRuntime).
+import { organizerCoreDict } from '@/features/organizer/i18nCore';
 
 export type AppLanguage = "pt-BR" | "en-US";
 
@@ -39,6 +41,7 @@ const translations: TranslationDict = {
     ...resumeEvaluationDict["pt-BR"],
     ...resumeContextDict['pt-BR'],
     ...authDict['pt-BR'],
+    ...organizerCoreDict['pt-BR'],
   },
   "en-US": {
     ...layoutDict["en-US"],
@@ -57,8 +60,18 @@ const translations: TranslationDict = {
     ...resumeEvaluationDict["en-US"],
     ...resumeContextDict['en-US'],
     ...authDict['en-US'],
+    ...organizerCoreDict['en-US'],
   },
 };
+
+/**
+ * Mescla o dicionário de uma feature carregada sob demanda nas tabelas vivas. O módulo da feature deve
+ * chamá-la ao ser avaliado (antes de qualquer componente dela renderizar); chamar de novo é inofensivo.
+ */
+export function registerTranslations(dict: TranslationDict): void {
+  Object.assign(translations["pt-BR"], dict["pt-BR"]);
+  Object.assign(translations["en-US"], dict["en-US"]);
+}
 
 /**
  * Hook de tradução baseado no idioma salvo em Configurações.

@@ -12,7 +12,9 @@ export interface ModalProps {
   title?: string
   description?: string
   children: ReactNode
-  size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full'
+  /** Pinned bar under the content with a hairline divider, for the primary action. */
+  footer?: ReactNode
   showCloseButton?: boolean
   closeOnOverlayClick?: boolean
   closeOnEscape?: boolean
@@ -77,6 +79,7 @@ export function Modal({
   description,
   children,
   size = 'md',
+  footer,
   showCloseButton = true,
   closeOnOverlayClick = true,
   closeOnEscape = true,
@@ -155,6 +158,7 @@ export function Modal({
     md: 'max-w-md',
     lg: 'max-w-lg',
     xl: 'max-w-xl',
+    '2xl': 'max-w-2xl',
     full: 'max-w-4xl',
   }
 
@@ -212,6 +216,12 @@ export function Modal({
           <div className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin">
             {children}
           </div>
+
+          {footer && (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-surface-200 px-5 py-3 dark:border-border-subtle">
+              {footer}
+            </div>
+          )}
         </div>
       </div>
     </>

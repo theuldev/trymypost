@@ -7,6 +7,7 @@ import { Header, type HeaderProps } from '@/components/layout/Header'
 import { NavigationHistoryProvider } from '@/components/layout/NavigationHistoryProvider'
 import { useTranslation } from '@/i18n'
 import { PageContent } from '@/components/ui/PageContent'
+import { OrganizerBackground } from '@/features/organizer/OrganizerBackground'
 
 const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)'
 
@@ -17,11 +18,18 @@ export function AppLayout() {
 function AppShell() {
   const location = useLocation()
   const setAppMode = useUIStore((state) => state.setAppMode)
+  const appMode = useUIStore((state) => state.appMode)
   useEffect(() => {
     if (location.pathname.startsWith('/business')) setAppMode('business')
     else if (!location.pathname.startsWith('/settings') && location.pathname !== '/') setAppMode('personal')
   }, [location.pathname, setAppMode])
-  return <WorkspaceShell pathname={location.pathname} />
+  return (
+    <>
+      <WorkspaceShell pathname={location.pathname} />
+      {/* Follows the Drive sync and fires the posting reminders on every page, but only for the company mode. */}
+      {appMode === 'business' && <OrganizerBackground />}
+    </>
+  )
 }
 
 export function WorkspaceShell({ pathname, activeTabId, renderHeader = props => <Header {...props} />, renderSidebar = props => <Sidebar {...props} />, children }: {
