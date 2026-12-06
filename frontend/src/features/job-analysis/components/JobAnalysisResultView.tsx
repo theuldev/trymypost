@@ -49,7 +49,7 @@ function SectionTitle({ number, title, icon }: { number: string; title: string; 
   return (
     <div className="flex items-center gap-2 border-b border-surface-200 pb-3 dark:border-border-subtle">
       <span className="text-[11px] tabular-nums text-surface-400">{number}</span>
-      <span className="text-surface-400 dark:text-ink-primary0">{icon}</span>
+      <span className="text-surface-400 dark:text-ink-muted">{icon}</span>
       <h2 className="text-sm font-semibold text-surface-900 dark:text-ink-primary">{title}</h2>
     </div>
   )
@@ -112,7 +112,7 @@ function MatchItem({ item }: { item: RequirementMatch }) {
           ))}
         </div>
       ) : (
-        <p className="mt-1.5 text-[11px] italic text-surface-400 dark:text-ink-primary0">
+        <p className="mt-1.5 text-[11px] italic text-surface-400 dark:text-ink-muted">
           {item.note || t("jobAnalysis.results.noEvidenceNote")}
         </p>
       )}

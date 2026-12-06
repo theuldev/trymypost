@@ -294,8 +294,8 @@ function EmailDetailView({ id }: { id: string }) {
         </div>
 
         <section className="mt-6">
-          <div className="mb-6 border-b border-surface-200 dark:border-border-subtle">
-            <div className="flex flex-wrap gap-1">
+          <div className="mb-6">
+            <div className="flex flex-wrap gap-2">
               {tabsConfig.map((tab) => {
                 const Icon = tab.icon
 
@@ -305,10 +305,10 @@ function EmailDetailView({ id }: { id: string }) {
                     type="button"
                     onClick={() => setActiveTab(tab.key as DetailTab)}
                     className={cn(
-                      "flex items-center gap-2 border-b-2 px-3 py-3 text-xs font-medium transition-colors",
+                      "lin-tab",
                       activeTab === tab.key
-                        ? "border-primary-600 text-primary-600"
-                        : "border-transparent text-surface-500 hover:text-surface-900 dark:hover:text-surface-50"
+                        ? "lin-tab-active"
+                        : ""
                     )}
                   >
                     <Icon className="h-3.5 w-3.5" />

@@ -7,7 +7,7 @@ import { useUIStore } from '@/store'
 
 function NavigateToHistory() {
   const navigate = useNavigate()
-  return <button type="button" onClick={() => navigate('/history')}>Navigate to history</button>
+  return <button type="button" onClick={() => navigate('/emails/history')}>Navigate to email history</button>
 }
 
 beforeEach(() => {
@@ -19,7 +19,7 @@ it('marks the composer route as the active playground navigation link', () => {
   expect(screen.getByRole('link', { name: 'Playground' })).toHaveAttribute('aria-current', 'page')
 })
 
-it('groups child navigation links with compact indentation and no vertical rail', () => {
+it('lists navigation links flush under their section label, as Linear does', () => {
   render(
     <MemoryRouter>
       <Sidebar variant="desktop" isOpen onClose={() => undefined} />
@@ -30,26 +30,27 @@ it('groups child navigation links with compact indentation and no vertical rail'
   const childNav = within(sidebar).getAllByRole('navigation')[0]!
 
   expect(childNav).toHaveClass('sidebar-nav-children')
-  expect(childNav).toHaveClass('ml-2')
+  expect(childNav).not.toHaveClass('ml-2')
   expect(childNav).not.toHaveClass('border-l')
   expect(within(childNav).getByRole('link', { name: 'Playground' })).toBeInTheDocument()
 })
 
-it('exposes collapsible navigation groups with accessible expanded state', () => {
+it('shows the first group without a label and exposes the other groups as collapsible', () => {
   render(
     <MemoryRouter initialEntries={['/']}>
       <Sidebar variant="desktop" isOpen onClose={() => undefined} />
     </MemoryRouter>,
   )
 
-  const group = screen.getByRole('button', { name: 'Navegação' })
+  expect(screen.queryByRole('button', { name: 'Navegação' })).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Playground' })).toBeVisible()
+  const group = screen.getByRole('button', { name: 'E-mail' })
   expect(group).toHaveAttribute('aria-expanded', 'true')
-  const child = screen.getByRole('link', { name: 'Playground' })
-  expect(child).toBeVisible()
+  expect(screen.getByRole('link', { name: 'E-mail de Candidatura' })).toBeVisible()
 
   fireEvent.click(group)
   expect(group).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByRole('link', { name: 'Playground' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'E-mail de Candidatura' })).not.toBeInTheDocument()
 })
 
 it('reopens the group that contains the active route after navigation', () => {
@@ -60,12 +61,12 @@ it('reopens the group that contains the active route after navigation', () => {
     </MemoryRouter>,
   )
 
-  const group = screen.getByRole('button', { name: 'Navegação' })
+  const group = screen.getByRole('button', { name: 'E-mail' })
   fireEvent.click(group)
   expect(group).toHaveAttribute('aria-expanded', 'false')
-  fireEvent.click(screen.getByRole('button', { name: 'Navigate to history' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Navigate to email history' }))
   expect(group).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.getByRole('link', { name: 'Histórico' })).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('link', { name: 'Histórico de E-mails' })).toHaveAttribute('aria-current', 'page')
 })
 
 it('shows a keyboard-accessible tooltip for links in the collapsed sidebar', () => {

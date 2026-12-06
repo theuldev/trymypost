@@ -27,78 +27,47 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref
   ) => {
+    // Linear buttons: 24/28/32px pills with 12px medium labels.
     const baseClasses = cn(
       'inline-flex items-center justify-center',
-      'gap-1.5',
       'font-medium',
       'rounded-full',
       'whitespace-nowrap',
-      'transition-[background-color,border-color,color,box-shadow] duration-150',
+      'transition-[background-color,border-color,color,box-shadow,filter] duration-150',
       'focus:outline-none',
       'focus-visible:ring-2',
       'focus-visible:ring-primary-600',
-      'focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-route',
+      'focus-visible:ring-offset-1 focus-visible:ring-offset-[rgb(var(--route-background))]',
       'disabled:pointer-events-none',
       'disabled:opacity-50',
       fullWidth && 'w-full'
     )
 
     const variantClasses = {
-      primary: cn(
-        'bg-primary-600 text-[rgb(var(--text-on-action))]',
-        'hover:bg-primary-700',
-        'active:bg-primary-800'
-      ),
-
-      secondary: cn(
-        'border border-surface-200',
-        'bg-route text-surface-700',
-        'hover:bg-surface-50',
-        'active:bg-surface-100',
-        'dark:border-border-subtle',
-        'dark:bg-elevated',
-        'dark:text-ink-primary',
-        'dark:hover:bg-surface-hover',
-        'dark:active:bg-pressed'
-      ),
-
-      ghost: cn(
-        'bg-transparent',
-        'text-surface-600',
-        'hover:bg-surface-100',
-        'hover:text-surface-900',
-        'active:bg-surface-200',
-        'dark:text-ink-secondary',
-        'dark:hover:bg-surface-hover',
-        'dark:hover:text-surface-100',
-        'dark:active:bg-pressed'
-      ),
-
-      danger: cn(
-        'bg-red-600 text-white',
-        'hover:bg-red-700',
-        'active:bg-red-800'
-      ),
+      primary: 'lin-btn-primary',
+      secondary: 'lin-btn-secondary',
+      ghost: 'lin-btn-ghost',
+      danger: 'lin-btn-danger',
     }
 
     const sizeClasses = {
       sm: cn(
-        'min-h-7',
-        'px-2.5 py-1',
+        'min-h-6',
+        'px-2',
         'text-xs',
         'gap-1'
       ),
 
       md: cn(
-        'min-h-8',
-        'px-3 py-1.5',
+        'min-h-7',
+        'px-2.5',
         'text-xs',
         'gap-1.5'
       ),
 
       lg: cn(
-        'min-h-9',
-        'px-3.5 py-2',
+        'min-h-8',
+        'px-3.5',
         'text-[13px]',
         'gap-1.5'
       ),
@@ -112,8 +81,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           baseClasses,
           variantClasses[variant],
           sizeClasses[size],
-          className,
-          'rounded-full'
+          className
         )}
         {...props}
       >

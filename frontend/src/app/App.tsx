@@ -1,16 +1,14 @@
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
+import { BrowserRouter } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslation } from '@/i18n';
 import { useUIStore } from "@/store";
 import { settingsApi } from "@/services/posts";
 import { ToastContainer } from "@/components/ui/Toast";
 import { applyTheme } from "@/platform/theme";
 import { AuthGate } from "@/features/auth/AuthGate";
-
-const TabbedWorkspace = lazy(() => import('@/features/workspace/TabbedWorkspace').then(module => ({ default: module.TabbedWorkspace })));
+import { AppRoutes } from "./routes";
 
 function ApplicationRoutes() {
-  const { t } = useTranslation();
   const { setAppLanguage } = useUIStore();
   const { data: settings } = useQuery({
     queryKey: ["settings"],
@@ -24,7 +22,8 @@ function ApplicationRoutes() {
     }
   }, [settings, setAppLanguage]);
 
-  return <Suspense fallback={<div role="status" className="flex h-screen items-center justify-center bg-app text-sm text-surface-500">{t('layout.loadingPage')}</div>}><TabbedWorkspace /></Suspense>;
+  // One view at a time, as in Linear: the browser handles extra tabs.
+  return <BrowserRouter><AppRoutes /></BrowserRouter>;
 }
 
 export function App() {

@@ -66,8 +66,8 @@ export function CalendarPage() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <PageHeader
+      <div className="w-full px-2 py-2">
+        <PageHeader placement="header"
           title={t("cal.title")}
           description={t("cal.subtitle")}
           leading={<CalendarDays className="h-5 w-5" aria-hidden="true" />}

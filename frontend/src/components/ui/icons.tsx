@@ -49,6 +49,7 @@ import {
   ListChecks as ListChecksData,
   Loading03Icon as Loader2Data,
   LoaderCircle as LoaderCircleData,
+  Logout01Icon as LogOutData,
   Mail as MailData,
   MapPin as MapPinData,
   Menu as MenuData,
@@ -148,6 +149,7 @@ export const KanbanSquare = createHugeIcon(KanbanSquareData)
 export const Key = createHugeIcon(KeyData)
 export const LayoutDashboard = createHugeIcon(LayoutDashboardData)
 export const Lightbulb = createHugeIcon(LightbulbData)
+export const LogOut = createHugeIcon(LogOutData)
 export const Link2 = createHugeIcon(Link2Data)
 export const List = createHugeIcon(ListData)
 export const ListChecks = createHugeIcon(ListChecksData)

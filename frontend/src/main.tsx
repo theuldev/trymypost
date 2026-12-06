@@ -5,7 +5,7 @@ import { App } from "./app/App";
 import { useUIStore } from "@/store";
 import { createQueryErrorReporter } from "@/platform/queryErrors";
 import "./styles/index.css";
-import "./styles/pixel-workspace.css";
+import "./styles/workspace.css";
 import "./styles/prism-vs2022-dark.css";
 import "./features/appearance/appearance.css";
 import { initializeAppearance } from './features/appearance/bootstrap';

@@ -24,30 +24,30 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
     <div
       aria-live="polite"
       aria-relevant="additions"
-      className="pointer-events-none fixed bottom-5 right-0 z-50 flex w-full max-w-sm flex-col gap-2 px-4 sm:right-5 sm:px-0"
+      className="pointer-events-none fixed bottom-4 right-0 z-[800] flex w-full max-w-sm flex-col gap-2 px-4 sm:right-4 sm:px-0"
     >
       {toasts.map((toast) => (
         <div
           key={toast.id}
           className={cn(
-            "toast-enter pointer-events-auto flex min-w-0 items-center justify-between gap-3 rounded-xl border border-surface-200 bg-white px-3.5 py-3 text-sm text-surface-800 dark:border-border-subtle dark:bg-elevated dark:text-ink-primary",
+            "toast-enter lin-popover pointer-events-auto flex min-w-0 items-center justify-between gap-3 py-2.5 pl-3.5 pr-2 text-ink-primary",
           )}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             {toast.type === "success" && (
-              <CheckCircle className="h-4 w-4 shrink-0 text-emerald-500" />
+              <CheckCircle className="h-4 w-4 shrink-0 text-[rgb(var(--status-green))]" />
             )}
             {toast.type === "error" && (
-              <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[rgb(var(--status-red))]" />
             )}
             {toast.type === "warning" && (
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[rgb(var(--status-yellow))]" />
             )}
             {toast.type === "info" && (
-              <Info className="h-4 w-4 shrink-0 text-blue-500" />
+              <Info className="h-4 w-4 shrink-0 text-[rgb(var(--status-blue))]" />
             )}
 
-          <p className="min-w-0 break-words font-medium leading-5 text-xs">
+          <p className="min-w-0 break-words text-[13px] font-medium leading-5">
               {toast.message}
             </p>
           </div>
@@ -59,7 +59,7 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
                 toast.action?.onClick();
                 onRemove(toast.id);
               }}
-              className="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium text-primary-600 transition-colors hover:bg-primary-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-primary-400"
+              className="lin-btn-secondary shrink-0 rounded-full px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
             >
               {toast.action.label}
             </button>
@@ -68,7 +68,7 @@ export function ToastContainer({ toasts, onRemove }: ToastContainerProps) {
           <button
             type="button"
             onClick={() => onRemove(toast.id)}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-surface-500 transition-colors hover:bg-surface-100 hover:text-surface-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-ink-secondary dark:hover:bg-surface-hover dark:hover:text-ink-primary"
+            className="lin-btn-ghost flex h-6 w-6 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600"
             aria-label="Fechar notificação"
           >
             <X className="h-4 w-4" aria-hidden="true" />

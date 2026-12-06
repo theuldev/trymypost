@@ -1,7 +1,6 @@
 import { forwardRef, useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
-  ChevronDown,
   LayoutDashboard,
   Lightbulb,
   History,
@@ -22,6 +21,7 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { useUIStore } from '@/store'
 import { ModeSwitcher } from '@/features/business/ModeSwitcher'
 import { useWorkspaceTab } from '@/features/workspace/WorkspaceContext'
+import { WorkspaceMenu } from './WorkspaceMenu'
 
 const navigationSections = [
   {
@@ -75,6 +75,7 @@ export interface SidebarProps {
   onClose: () => void
 }
 
+/** Linear's sidebar: workspace menu on top, the first group without a label, then labelled groups with a caret. */
 export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
   { variant, isOpen, onClose },
   ref,
@@ -85,6 +86,7 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
   const tab = useWorkspaceTab()
   const sections = pathname.startsWith('/business') || (tab?.mode ?? appMode) === 'business' ? businessSections : navigationSections
   const isDrawer = variant === 'drawer'
+  const expanded = isOpen || isDrawer
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(
     () => Object.fromEntries([...navigationSections, ...businessSections].map(({ key }) => [key, true])),
   )
@@ -115,15 +117,18 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
       className={cn(
         'app-sidebar flex select-none flex-col',
         isDrawer
-          ? 'fixed bottom-0 left-0 top-11 z-40 w-72 max-w-[calc(100vw-3rem)] overflow-hidden rounded-r-xl border-r border-surface-200 p-2 shadow-md dark:border-border-subtle'
-          : 'relative h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out',
-        !isDrawer && (isOpen ? 'w-64 p-3' : 'w-16 p-2'),
+          ? 'fixed bottom-0 left-0 top-0 z-40 w-[244px] max-w-[calc(100vw-3rem)] overflow-hidden !bg-[rgb(var(--app-background))] px-3 shadow-lg'
+          : 'relative h-full shrink-0 overflow-hidden px-3 transition-[width] duration-200 ease-out',
+        // Linear: a 244px column with 12px gutters, so rows are 220px wide.
+        !isDrawer && (isOpen ? 'w-[244px]' : 'w-[52px] px-2'),
       )}
     >
-      <div className="flex-1 space-y-3 overflow-y-auto scrollbar-thin">
-        {sections.map((section) => (
-          <section key={section.key} aria-label={t(`sidebar.${section.key}`)}>
-            {(isOpen || isDrawer) && (
+      <WorkspaceMenu compact={!expanded} onNavigate={isDrawer ? onClose : undefined} />
+
+      <div className="flex-1 overflow-y-auto overflow-x-hidden pb-2 scrollbar-thin">
+        {sections.map((section, index) => (
+          <section key={section.key} aria-label={t(`sidebar.${section.key}`)} className={index > 0 ? 'mt-4' : undefined}>
+            {expanded && index > 0 && (
               <button
                 type="button"
                 className="sidebar-group-toggle"
@@ -132,49 +137,39 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
                 onClick={() => toggleSection(section.key)}
               >
                 <span>{t(`sidebar.${section.key}`)}</span>
-                <ChevronDown
-                  className={cn(
-                    'h-3.5 w-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
-                    !expandedSections[section.key] && '-rotate-90',
-                  )}
-                  aria-hidden="true"
-                />
+                <svg className="sidebar-group-caret" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M2.5 3.5h5L5 6.5z" fill="currentColor" />
+                </svg>
               </button>
             )}
 
             <div
               ref={(element) => {
-                if (element) Reflect.set(element, 'inert', Boolean(isOpen || isDrawer) && !expandedSections[section.key])
+                if (element) Reflect.set(element, 'inert', expanded && index > 0 && !expandedSections[section.key])
               }}
               id={`sidebar-section-${section.key}`}
               className="sidebar-section-collapse"
-              data-expanded={expandedSections[section.key] ?? true}
-              aria-hidden={Boolean(isOpen || isDrawer) && !expandedSections[section.key]}
+              data-expanded={index === 0 || (expandedSections[section.key] ?? true)}
+              aria-hidden={expanded && index > 0 && !expandedSections[section.key]}
             >
               <div className="sidebar-section-collapse-inner">
-                <nav
-                  aria-label={t(`sidebar.${section.key}`)}
-                  className={cn(
-                    'sidebar-nav-children space-y-0.5',
-                    (isOpen || isDrawer) && 'ml-2 pl-1.5',
-                  )}
-                >
+                <nav aria-label={t(`sidebar.${section.key}`)} className="sidebar-nav-children">
                   {section.items.map((item) => {
                     const label = t(`sidebar.${item.key}`)
                     const Icon = item.icon
 
                     return (
-                      <Tooltip key={item.key} content={label} disabled={isOpen || isDrawer}>
+                      <Tooltip key={item.key} content={label} disabled={expanded}>
                       <NavLink
                         to={item.href}
                         end={item.end}
                         onClick={isDrawer ? onClose : undefined}
-                        className={cn('sidebar-navigation-link', !isOpen && !isDrawer && 'justify-center px-2')}
+                        className={cn('sidebar-navigation-link', !expanded && 'w-7 justify-center !px-0')}
                         aria-label={label}
                       >
                           <>
                             <Icon className="sidebar-nav-icon" aria-hidden="true" />
-                            {(isOpen || isDrawer) && <span className="truncate">{label}</span>}
+                            {expanded && <span className="truncate">{label}</span>}
                           </>
                       </NavLink>
                       </Tooltip>
@@ -187,17 +182,17 @@ export const Sidebar = forwardRef<HTMLElement, SidebarProps>(function Sidebar(
         ))}
       </div>
 
-      <nav aria-label={t('sidebar.settingsNavigation')} className="sidebar-footer mt-3 space-y-2 shrink-0 border-t border-surface-200 pt-3 dark:border-border-subtle">
-        <ModeSwitcher compact={!isOpen && !isDrawer} onModeChange={isDrawer ? onClose : undefined} />
-        <Tooltip content={t('sidebar.settings')} disabled={isOpen || isDrawer}>
+      <nav aria-label={t('sidebar.settingsNavigation')} className="sidebar-nav-children shrink-0 pb-2 pt-2">
+        <ModeSwitcher compact={!expanded} onModeChange={isDrawer ? onClose : undefined} />
+        <Tooltip content={t('sidebar.settings')} disabled={expanded}>
           <NavLink
             to="/settings"
             onClick={isDrawer ? onClose : undefined}
-            className={cn('sidebar-navigation-link', !isOpen && !isDrawer && 'justify-center px-2')}
+            className={cn('sidebar-navigation-link', !expanded && 'w-7 justify-center !px-0')}
             aria-label={t('sidebar.settings')}
           >
             <Settings className="sidebar-nav-icon" aria-hidden="true" />
-            {(isOpen || isDrawer) && <><span className="truncate">{t('sidebar.settings')}</span></>}
+            {expanded && <span className="truncate">{t('sidebar.settings')}</span>}
           </NavLink>
         </Tooltip>
       </nav>

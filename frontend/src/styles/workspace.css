@@ -1,0 +1,348 @@
+/*
+ * Linear's app shell, measured from the app: a 244px sidebar on the frame and the page in an
+ * inset panel (8px from the window, 12px radius) whose 44px header holds the title and actions.
+ */
+:is(.bg-primary-500, .bg-primary-600, .bg-primary-700, .bg-primary-800) {
+  color: rgb(var(--text-on-action));
+}
+
+/* ---------------------------------------------------------------- frame */
+
+.app-shell[data-sidebar="desktop"] .desktop-workspace-panel {
+  margin: 8px 8px 8px 0;
+}
+
+.app-shell[data-sidebar="drawer"] .desktop-workspace-panel {
+  margin: 8px;
+}
+
+/* ---------------------------------------------------------- panel header */
+
+.workspace-chrome {
+  display: flex;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid var(--lin-panel-border);
+}
+
+.workspace-chrome-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+}
+
+.workspace-chrome-title h1,
+.workspace-chrome-title h2,
+.workspace-chrome-default {
+  overflow: hidden;
+  margin: 0;
+  color: rgb(var(--text-label));
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  letter-spacing: 0;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A page that puts its own title in the header replaces the route name. */
+.workspace-chrome-slot:not(:empty) + .workspace-chrome-default { display: none; }
+.workspace-chrome-slot { display: flex; min-width: 0; align-items: center; gap: 6px; }
+.workspace-chrome-slot:empty { display: none; }
+
+.workspace-chrome-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Round 28px icon buttons. */
+.chrome-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  color: rgb(var(--text-secondary));
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.chrome-icon:hover:not(:disabled) {
+  background: var(--lin-chip-hover);
+  color: rgb(var(--text-label));
+}
+
+.chrome-icon[data-variant="filled"] {
+  background: var(--lin-icon-button);
+}
+
+.chrome-icon[data-variant="filled"]:hover:not(:disabled) {
+  background: var(--lin-icon-button-hover);
+}
+
+.chrome-icon:focus-visible { outline: 2px solid rgb(var(--color-accent)); outline-offset: -2px; }
+.chrome-icon:disabled { cursor: default; opacity: .35; }
+
+/* -------------------------------------------------------------- sidebar */
+
+.app-sidebar {
+  background: transparent;
+}
+
+.sidebar-top {
+  display: flex;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.sidebar-workspace {
+  display: flex;
+  height: 28px;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px 0 5px;
+  border-radius: 10px;
+  color: rgb(var(--text-label));
+  transition: background-color 120ms ease;
+}
+.sidebar-workspace:hover, .sidebar-workspace[aria-expanded="true"] { background: var(--lin-nav-hover); }
+.sidebar-workspace-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: var(--font-weight-strong);
+  letter-spacing: -0.1px;
+  line-height: 23px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-workspace-logo {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 8px;
+  background: rgb(var(--color-accent));
+  color: #fff;
+  font-size: 10px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.2px;
+}
+
+.sidebar-navigation-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 1px 0;
+  padding: 0 9px 0 8px;
+  border-radius: 8px;
+  color: rgb(var(--text-muted));
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 16px;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sidebar-navigation-link:hover { background: var(--lin-nav-hover); color: rgb(var(--text-primary)); }
+.sidebar-navigation-link[aria-current="page"],
+.sidebar-navigation-link[aria-pressed="true"] { background: var(--lin-nav-active); color: rgb(var(--text-primary)); }
+.sidebar-nav-icon { width: 14px; height: 14px; flex-shrink: 0; color: rgb(var(--text-muted)); }
+.sidebar-navigation-link:hover .sidebar-nav-icon,
+.sidebar-navigation-link[aria-current="page"] .sidebar-nav-icon { color: rgb(var(--text-label)); }
+
+.sidebar-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 4px 0 1px;
+  border-radius: 8px;
+  text-align: left;
+  color: rgb(var(--text-muted));
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+  line-height: 15px;
+  transition: color 120ms ease;
+}
+.sidebar-group-toggle:hover { color: rgb(var(--text-label)); }
+.sidebar-group-caret { width: 10px; height: 10px; transition: transform 150ms ease; }
+.sidebar-group-toggle[aria-expanded="false"] .sidebar-group-caret { transform: rotate(-90deg); }
+.sidebar-navigation-link:focus-visible, .sidebar-group-toggle:focus-visible, .sidebar-workspace:focus-visible { outline: 2px solid rgb(var(--color-accent)); outline-offset: -2px; }
+.sidebar-nav-children { display: flex; flex-direction: column; }
+.workspace-edition { padding: 1px 5px; border-radius: 4px; background: var(--lin-chip); color: rgb(var(--text-muted)); font-size: 10px; }
+
+/* -------------------------------------------------------- content panel */
+
+.desktop-workspace-panel {
+  position: relative;
+  isolation: isolate;
+}
+
+.desktop-workspace-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: linear-gradient(180deg, rgb(0 0 0 / .12), rgb(0 0 0 / .18) 45%, rgb(0 0 0 / .5)), var(--workspace-image, none);
+  background-size: cover;
+  background-position: center;
+  image-rendering: var(--workspace-rendering, auto);
+}
+
+.workspace-canvas { scrollbar-width: thin; scrollbar-color: rgb(var(--border-hover)) transparent; }
+
+.workspace-canvas[data-home="false"] > .route-surface-enter {
+  min-height: 100%;
+}
+
+.workspace-canvas .route-surface-enter .min-h-screen {
+  min-height: 0;
+  background-color: transparent;
+}
+
+/* ----------------------------------------------------- home composer */
+
+.composer-page {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: calc(100dvh - 62px);
+  padding: 13vh clamp(16px, 5vw, 72px) 48px;
+}
+
+.post-composer-form { width: 100%; max-width: 750px; }
+.composer-page[data-options-open="true"] { padding-top: 32px; }
+
+.composer-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 6px 10px;
+  color: rgb(var(--text-label));
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+}
+
+.composer-context-title, .composer-destination { display: inline-flex; align-items: center; gap: 6px; }
+.composer-context-title svg { color: rgb(var(--text-secondary)); }
+.composer-destination { height: 24px; padding: 0 8px; border-radius: 9999px; background: var(--lin-pill); color: rgb(var(--text-secondary)); font-size: 12px; }
+
+/* The composer is Linear's "New issue" surface: borderless fields on a raised, very round card. */
+.post-composer {
+  padding: 16px 12px 12px 18px;
+  border-radius: 21px;
+  background: var(--lin-modal);
+  box-shadow: 0 0 0 1px var(--lin-card-ring), var(--lin-shadow-modal);
+}
+
+.app-route-wrapper .composer-input {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  padding: 0;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: rgb(var(--text-primary));
+  font-size: 15px;
+  font-weight: var(--font-weight-body);
+  line-height: 22.5px;
+}
+
+.composer-input::placeholder { color: rgb(var(--text-disabled)); opacity: 1; }
+.composer-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-top: 12px; }
+.composer-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.composer-customize {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border-radius: 9999px;
+  background: var(--lin-pill);
+  color: rgb(var(--text-secondary));
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+}
+.composer-customize:hover, .composer-customize[aria-expanded="true"] { color: rgb(var(--text-label)); filter: brightness(1.12); }
+.composer-customize svg { width: 13px; height: 13px; }
+.composer-submit { min-height: 28px; }
+
+.composer-options {
+  margin-top: 12px;
+  padding: 0 20px 20px;
+  border-radius: 12px;
+  background: var(--lin-card);
+  box-shadow: 0 0 0 1px var(--lin-card-ring), var(--lin-shadow-control);
+}
+
+.composer-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--lin-card);
+  box-shadow: 0 0 0 1px var(--lin-card-ring);
+  color: rgb(var(--text-secondary));
+  font-size: 12px;
+}
+
+.composer-shortcuts { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.composer-shortcuts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--lin-chip);
+  color: rgb(var(--text-secondary));
+  font-size: 12px;
+  font-weight: var(--font-weight-medium);
+}
+.composer-shortcuts button:hover { color: rgb(var(--text-label)); background: var(--lin-chip-hover); }
+.composer-shortcuts svg { width: 14px; height: 14px; }
+.composer-loading { display: grid; min-height: calc(100dvh - 62px); place-items: center; }
+.composer-loading > [role="status"] {
+  width: min(560px, calc(100% - 32px));
+  min-height: 0;
+  padding: 32px 24px;
+  border-radius: 12px;
+  background: var(--lin-card);
+  box-shadow: 0 0 0 1px var(--lin-card-ring);
+}
+
+@media (max-width: 640px) {
+  .app-shell .desktop-workspace-panel { margin: 0; border-radius: 0; border-width: 0; box-shadow: none; }
+  .composer-page { padding: 32px 14px; }
+  .composer-toolbar { gap: 10px; }
+  .composer-submit { margin-left: auto; }
+  .composer-options { padding: 0 16px 16px; }
+}

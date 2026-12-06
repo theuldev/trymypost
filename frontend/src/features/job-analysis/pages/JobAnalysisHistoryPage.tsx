@@ -87,7 +87,7 @@ export function JobAnalysisHistoryPage() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-surface-50 dark:bg-route">
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
-        <PageHeader
+        <PageHeader placement="header"
           title={t("jobAnalysis.history.title")}
           description={t("jobAnalysis.history.subtitle")}
           leading={<Search className="h-5 w-5" aria-hidden="true" />}

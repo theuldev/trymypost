@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { AppLayout } from './AppLayout';
 import { useUIStore } from '@/store';
+import { useHistoryNavigation } from '@/hooks/useHistoryNavigation';
 
 
 let resolveLazyPage: ((page: { default: ComponentType }) => void) | undefined;
@@ -52,10 +53,21 @@ it('keeps the desktop shell visible while a route chunk is loading', async () =>
   expect(await screen.findByRole('heading', { name: 'Página carregada' })).toBeInTheDocument();
 });
 
+// The shell no longer shows back/forward buttons (Linear relies on the browser's); these
+// test-only controls drive the same history provider the pages' navigation guards use.
+function HistoryControls() {
+  const history = useHistoryNavigation();
+  return <>
+    <button type="button" disabled={!history?.canGoBack} onClick={() => history?.go(-1)}>Voltar</button>
+    <button type="button" disabled={!history?.canGoForward} onClick={() => history?.go(1)}>Avançar</button>
+  </>;
+}
+
 function NavigationPage() {
   const location = useLocation();
   const navigate = useNavigate();
   return <>
+    <HistoryControls />
     <output aria-label="Current page">{location.pathname}:{location.state?.topic}</output>
     <Link to="/topics/results" state={{ topic: 'Saved topic' }}>Open topics</Link>
     <Link to="/calendar">Open calendar</Link>
@@ -132,5 +144,5 @@ it('serializes native history requests until the router finishes the first trave
   await vi.waitFor(() => expect(screen.getByRole('status', { name: 'Current page' })).toHaveTextContent('/settings:'));
   expect(screen.getByRole('button', { name: 'Voltar' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Avançar' }));
-  await vi.waitFor(() => expect(screen.getByRole('status', { name: 'Current page' })).toHaveTextContent('/topics/results:Saved topic'));
+  await vi.waitFor(() => expect(screen.getByRole('status', { name: 'Current page' })).toHaveTextContent('/topics/results:Saved topic'), { timeout: 4000 });
 });

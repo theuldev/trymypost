@@ -64,11 +64,16 @@ describe('primary action palette', () => {
 
   it('keeps a readable light palette alongside the dark design system', () => {
     const tokens = getThemeTokens(':root')
-    expect(resolveToken('--color-canvas', tokens)).toBe('244 247 251')
-    expect(resolveToken('--color-text', tokens)).toBe('35 48 68')
+    expect(resolveToken('--color-canvas', tokens)).toBe('244 244 245')
+    expect(resolveToken('--color-text', tokens)).toBe('27 27 30')
+    for (const foreground of ['--text-primary', '--text-secondary', '--text-muted']) {
+      for (const background of ['--sidebar-background', '--route-background', '--surface-elevated']) {
+        expect(contrast(resolveToken(foreground, tokens), resolveToken(background, tokens))).toBeGreaterThanOrEqual(4.5)
+      }
+    }
   })
 
-  it('resolves installed Apple variable fonts through one shared stack without bundling them', () => {
+  it('uses Inter Variable with the weights Linear uses through one shared stack', () => {
     let fontFamily = ''
     let fontStack = ''
     let iconStrokeWidth = ''
@@ -91,31 +96,16 @@ describe('primary action palette', () => {
     })
 
     expect(fontFamily).toBe('var(--font-sans)')
-    expect(fontStack).toMatch(/^"SF Pro Local", -apple-system, BlinkMacSystemFont,/)
-    expect(fontStack).toContain('"SF Pro Text"')
-    expect(fontStack).toContain('"SF Pro Display"')
-    expect(fontStack).toContain('"SF Pro"')
-    expect(fontStack).not.toMatch(/Nunito|Inter/)
-    const installedFaces: Record<string, string>[] = []
-    stylesheet.walkAtRules('font-face', (rule) => {
-      const face: Record<string, string> = {}
-      rule.walkDecls((declaration) => { face[declaration.prop] = declaration.value })
-      installedFaces.push(face)
-    })
-    expect(installedFaces).toHaveLength(2)
-    for (const face of installedFaces) {
-      expect(face['font-family']).toBe('"SF Pro Local"')
-      expect(face['font-weight']).toBe('100 900')
-      expect(face.src).toContain('local(')
-      expect(face.src).not.toContain('url(')
-    }
-    expect(new Set(installedFaces.map((face) => face['font-style']))).toEqual(new Set(['normal', 'italic']))
+    expect(fontStack).toMatch(/^"Inter Variable", "SF Pro Display", -apple-system, BlinkMacSystemFont,/)
+    const imports: string[] = []
+    stylesheet.walkAtRules('import', (rule) => { imports.push(rule.params) })
+    expect(imports).toContain('"@fontsource-variable/inter/opsz.css"')
     expect(iconStrokeWidth).toBe('1.5')
-    expect(readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')).not.toMatch(/nunito|inter-variable/)
     const theme = getThemeTokens(':root')
-    expect(theme.get('--font-weight-body')).toBe('400')
-    expect(theme.get('--font-weight-medium')).toBe('450')
-    expect(theme.get('--font-weight-semibold')).toBe('500')
+    expect(theme.get('--font-weight-body')).toBe('450')
+    expect(theme.get('--font-weight-medium')).toBe('500')
+    expect(theme.get('--font-weight-strong')).toBe('550')
+    expect(theme.get('--font-weight-semibold')).toBe('600')
     const tailwind = readFileSync(resolve(process.cwd(), 'tailwind.config.js'), 'utf8')
     expect(tailwind).toContain("sans: ['var(--font-sans)']")
   })

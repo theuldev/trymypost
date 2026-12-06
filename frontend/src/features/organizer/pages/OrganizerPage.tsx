@@ -58,8 +58,9 @@ export function OrganizerPage() {
   }
 
   return (
-    <PageContent>
-      <PageHeader
+    // Linear list view: full width, 8px from the panel edges.
+    <PageContent width="full" className="px-2 py-2 sm:px-2 sm:py-2">
+      <PageHeader placement="header"
         title={t('organizer.title')}
         description={t('organizer.subtitle')}
         leading={<KanbanSquare className="h-5 w-5" aria-hidden="true" />}

@@ -348,11 +348,11 @@ export function SettingsPage() {
           leading={<SettingsIcon className="h-5 w-5" aria-hidden="true" />}
         />
 
-        <nav aria-label={t('settings.sections.label')} className="flex gap-1 overflow-x-auto border-b border-surface-200 dark:border-border-subtle">
+        <nav aria-label={t('settings.sections.label')} className="flex gap-2 overflow-x-auto">
           {settingsSections.map((item) => (
             <button key={item} type="button" aria-current={activeSection === item ? 'page' : undefined}
               onClick={() => navigateSection(item)}
-              className={`shrink-0 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${activeSection === item ? 'border-primary-600 text-primary-700 dark:text-primary-400' : 'border-transparent text-surface-500 hover:text-surface-900 dark:text-ink-secondary'}`}>
+              className={`lin-tab shrink-0 ${activeSection === item ? 'lin-tab-active' : ''}`}>
               {t(`settings.sections.${item}`)}
             </button>
           ))}

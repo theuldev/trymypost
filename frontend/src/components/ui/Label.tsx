@@ -8,7 +8,7 @@ export const Label = forwardRef<HTMLLabelElement, LabelProps>(
     return (
       <label
         ref={ref}
-        className={cn('text-sm font-medium text-surface-900 dark:text-ink-primary', className)}
+        className={cn('text-xs font-medium text-ink-label', className)}
         {...rest}
       />
     )
