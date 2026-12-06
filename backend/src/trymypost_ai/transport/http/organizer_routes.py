@@ -1,8 +1,9 @@
 """HTTP routes for the post organizer, mounted under `/api/v1/organizer`.
 
-Core only: posts, channels, posting slots, scheduling and settings. Every route runs as the signed-in
-account (see `auth_dependencies.require_user`), so the service layer only ever sees that account's rows.
-Drive sync, AI captions and YouTube publishing add their own routes in later stages.
+Posts, channels, posting slots, scheduling, settings and the Drive sync controls. Every route runs as the
+signed-in account (see `auth_dependencies.require_user`), so the service layer only ever sees that account's rows,
+and the Drive engine it talks to is that account's own. AI captions and YouTube publishing add their own routes in
+later stages.
 """
 from __future__ import annotations
 
@@ -13,9 +14,11 @@ from typing import Iterator
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from trymypost_ai.application.organizer import service
+from trymypost_ai.application.organizer import drive_moves, service
+from trymypost_ai.application.organizer.drive_engine import DriveSyncEngine, get_drive_engine
 from trymypost_ai.application.organizer.service import AssignmentInput
 from trymypost_ai.infrastructure.db.session import get_db
+from trymypost_ai.transport.http.schemas.drive import DriveSyncStatusOut
 from trymypost_ai.transport.http.schemas.organizer import (
     ApplyBody,
     ChannelBody,
@@ -43,6 +46,16 @@ _STATUS_BY_ERROR = (
     (service.Conflict, 409),
     (service.Invalid, 422),
 )
+
+
+def _queue_moves(post: dict, engine: DriveSyncEngine) -> dict:
+    """Start the move worker when the change queued a Drive move. Never fails the request."""
+    if post.get("sync_state") == "moving":
+        try:
+            engine.kick_moves()
+        except Exception:  # the loop will pick the job up on its next pass
+            pass
+    return post
 
 
 @contextmanager
@@ -109,16 +122,61 @@ async def update_post(post_id: str, body: PostUpdate, db: AsyncSession = Depends
 
 
 @router.delete("/posts/{post_id}", status_code=204, response_class=Response)
-async def delete_post(post_id: str, db: AsyncSession = Depends(get_db)):
+async def delete_post(
+    post_id: str,
+    db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
+):
     with _http_errors():
         await service.delete_post(db, post_id)
+    await engine.forget_thumbnail(post_id)
     return Response(status_code=204)
 
 
 @router.patch("/posts/{post_id}/status", response_model=PostOut)
-async def change_status(post_id: str, body: StatusChange, db: AsyncSession = Depends(get_db)):
+async def change_status(
+    post_id: str,
+    body: StatusChange,
+    db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
+):
     with _http_errors():
-        return await service.set_status(db, post_id, body.status, scheduled_at=body.scheduled_at)
+        post = await service.set_status(db, post_id, body.status, scheduled_at=body.scheduled_at)
+    return _queue_moves(post, engine)
+
+
+@router.get("/posts/{post_id}/thumbnail")
+async def get_thumbnail(
+    post_id: str,
+    db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
+):
+    """Serve the cached Drive thumbnail; fetch it once more if the cache lost it."""
+    with _http_errors():
+        post = await service.get_post(db, post_id)  # 404 unless the post is this account's
+    content = await engine.read_thumbnail(post_id)
+    if content is None and post["drive_file_id"]:
+        content = await engine.refetch_thumbnail(post_id)
+    if content is None:
+        raise HTTPException(404, "no_thumbnail")
+    return Response(
+        content=content,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+@router.post("/posts/{post_id}/drive/retry", response_model=PostOut)
+async def retry_drive_move(
+    post_id: str,
+    db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
+):
+    """Give a failed move another go (attempts reset, runs right away)."""
+    with _http_errors():
+        await drive_moves.retry_failed_move(db, post_id)
+        post = await service.get_post(db, post_id)
+    return _queue_moves(post, engine)
 
 
 # --------------------------------------------------------------------------- channels
@@ -130,16 +188,24 @@ async def put_channel(
     platform: ChannelPlatform,
     body: ChannelBody,
     db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set}
     with _http_errors():
-        return await service.upsert_channel(db, post_id, platform, fields)
+        post = await service.upsert_channel(db, post_id, platform, fields)
+    return _queue_moves(post, engine)
 
 
 @router.delete("/posts/{post_id}/channels/{platform}", response_model=PostOut)
-async def remove_channel(post_id: str, platform: ChannelPlatform, db: AsyncSession = Depends(get_db)):
+async def remove_channel(
+    post_id: str,
+    platform: ChannelPlatform,
+    db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
+):
     with _http_errors():
-        return await service.delete_channel(db, post_id, platform)
+        post = await service.delete_channel(db, post_id, platform)
+    return _queue_moves(post, engine)
 
 
 @router.patch("/posts/{post_id}/channels/{platform}/status", response_model=PostOut)
@@ -148,10 +214,12 @@ async def change_channel_status(
     platform: ChannelPlatform,
     body: ChannelStatusChange,
     db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
 ):
     fields = {name: getattr(body, name) for name in body.model_fields_set if name != "status"}
     with _http_errors():
-        return await service.set_channel_status(db, post_id, platform, body.status, fields)
+        post = await service.set_channel_status(db, post_id, platform, body.status, fields)
+    return _queue_moves(post, engine)
 
 
 # --------------------------------------------------------------------------- slots
@@ -222,6 +290,33 @@ async def get_settings(db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/settings", response_model=OrganizerSettingsBody)
-async def put_settings(body: OrganizerSettingsBody, db: AsyncSession = Depends(get_db)):
+async def put_settings(
+    body: OrganizerSettingsBody,
+    db: AsyncSession = Depends(get_db),
+    engine: DriveSyncEngine = Depends(get_drive_engine),
+):
     with _http_errors():
-        return await service.save_settings(db, body.model_dump())
+        saved = await service.save_settings(db, body.model_dump())
+    engine.wake()  # a new folder mapping should be imported now, not after the next interval
+    return saved
+
+
+# --------------------------------------------------------------------------- Drive sync
+
+
+@router.get("/sync/status", response_model=DriveSyncStatusOut)
+async def sync_status(
+    db: AsyncSession = Depends(get_db), engine: DriveSyncEngine = Depends(get_drive_engine)
+):
+    return await engine.status(db)
+
+
+@router.post("/sync", response_model=DriveSyncStatusOut)
+async def sync_now(
+    db: AsyncSession = Depends(get_db), engine: DriveSyncEngine = Depends(get_drive_engine)
+):
+    """Start a sync run in the background and return the status (the UI polls it)."""
+    with _http_errors():
+        await engine.check_ready(db)
+    engine.trigger_sync()
+    return await engine.status(db)

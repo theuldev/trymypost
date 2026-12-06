@@ -6,9 +6,11 @@ Design constraints (see docs/features/post-organizer-roadmap.md):
   ``httpx.AsyncClient`` so tests and the e2e suite can swap in a fake Drive.
 * The OAuth scope is the broad ``drive`` scope (needed to move pre-existing
   files), so the *client* is what limits the blast radius. It is structurally
-  read-mostly: the only write is ``move_file`` (a ``PATCH`` of
-  ``addParents``/``removeParents``). There is deliberately no method to delete,
-  trash, upload, create, rename, copy or export content. ``_ROUTES`` is the
+  read-mostly: the writes are ``move_file`` (a ``PATCH`` of
+  ``addParents``/``removeParents``) and ``find_or_create_folder`` (the dated
+  folder a posted video is filed into: an empty folder, nothing else). There is
+  deliberately no method to delete, trash, upload files, rename, copy or export
+  content, and nothing can create anything but a folder. ``_ROUTES`` is the
   complete allowlist of ``(HTTP method, path template)`` pairs the client can
   emit, enforced in ``_call`` and asserted by tests.
 * Exactly ONE read-only media route exists: ``GET /files/{id}?alt=media``,
@@ -86,6 +88,9 @@ _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
 _PAGE_SIZE = 200
 _REQUEST_TIMEOUT = httpx.Timeout(20.0, connect=10.0)
 _ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
+# Folder names this client will create or look up: plain text, so the name can be put inside a Drive
+# query without escaping and can never smuggle in query syntax.
+_FOLDER_NAME = re.compile(r"^[0-9A-Za-z][0-9A-Za-z _-]{0,99}$")
 _MAX_THUMBNAIL_REDIRECTS = 3
 _RATE_LIMIT_REASONS = frozenset({"rateLimitExceeded", "userRateLimitExceeded", "backendError"})
 _FORBIDDEN_PARAMS = frozenset({"alt", "uploadType"})
@@ -115,6 +120,7 @@ _ROUTES = frozenset({
     ("GET", "/files"),
     ("GET", "/files/{id}"),
     ("PATCH", "/files/{id}"),
+    ("POST", "/files"),  # only ever reached by find_or_create_folder (fixed folder MIME type)
     ("GET", "/changes/startPageToken"),
     ("GET", "/changes"),
 })
@@ -837,6 +843,32 @@ class DriveClient:
                 "supportsAllDrives": "true",
                 "fields": _FILE_FIELDS,
             },
+        )
+        return _parse_file(body)
+
+    async def find_or_create_folder(self, name: str, parent_id: str) -> DriveFile:
+        """The folder called ``name`` directly under ``parent_id``, created when it does not exist.
+
+        The only thing this client can create, and only an empty folder: the MIME type is fixed, there is
+        exactly one parent, and ``name`` is restricted to letters, digits, spaces, dashes and underscores.
+        It looks first, so a retry after a lost response (or two videos posted in the same minute) reuses
+        the folder instead of duplicating it.
+        """
+        parent = _require_id(parent_id, "folder id")
+        if not isinstance(name, str) or not _FOLDER_NAME.match(name) or name != name.strip():
+            raise ValueError("Invalid Drive folder name")
+        existing = await self._list_files(
+            f"name = '{name}' and '{parent}' in parents and mimeType = '{FOLDER_MIME_TYPE}' and trashed = false",
+            None,
+            order_by="createdTime",
+        )
+        if existing.files:
+            return existing.files[0]
+        body = await self._call(
+            "POST",
+            "/files",
+            json={"name": name, "mimeType": FOLDER_MIME_TYPE, "parents": [parent]},
+            params={"supportsAllDrives": "true", "fields": _FILE_FIELDS},
         )
         return _parse_file(body)
 

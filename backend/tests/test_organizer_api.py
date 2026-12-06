@@ -318,7 +318,6 @@ def test_unknown_post_is_404(api_client):
     assert api_client.get(f"{API}/posts/nope/thumbnail").status_code == 404
 
 
-@pytest.mark.skip(reason="the thumbnail route arrives with the Drive stage")
 def test_thumbnail_is_a_stub(api_client):
     post = make_post(api_client)
     response = api_client.get(f"{API}/posts/{post['id']}/thumbnail")

@@ -21,6 +21,7 @@ from trymypost_ai.application.services.job_application_pipeline_service import (
 )
 from trymypost_ai.application.posts.worker import run_generation_pipeline
 from trymypost_ai.application.tasks.local_task_queue import TaskLimitExceeded
+from trymypost_ai.application.organizer.drive_engine import get_drive_runtime, shutdown_drive_runtime
 from trymypost_ai.application.tasks.local_task_runner import LocalTaskRunner
 from trymypost_ai.infrastructure.config import get_settings
 from trymypost_ai.infrastructure.db.session import (
@@ -31,6 +32,8 @@ from trymypost_ai.infrastructure.db.session import (
 from trymypost_ai.infrastructure.db.models.email_generation import EmailGeneration
 from trymypost_ai.transport.http.auth_dependencies import require_user
 from trymypost_ai.transport.http.auth_routes import account_router, public_router
+from trymypost_ai.transport.http.drive_routes import public_router as drive_callback_router
+from trymypost_ai.transport.http.drive_routes import router as drive_router
 from trymypost_ai.transport.http.gmail_oauth_routes import public_router as gmail_callback_router
 from trymypost_ai.transport.http.organizer_routes import router as organizer_router
 from trymypost_ai.transport.http.routes import router as api_router
@@ -86,6 +89,7 @@ async def lifespan(app: FastAPI):
         app.state.business_cleanup = asyncio.create_task(cleanup_remote_files())
         runner_started = True
         app.state.task_runner = task_runner
+        await get_drive_runtime().start_loops()  # one Drive loop per account that is connected
         yield
     finally:
         cleanup = getattr(app.state, "business_cleanup", None)
@@ -102,7 +106,10 @@ async def lifespan(app: FastAPI):
             try:
                 await gmail_oauth_manager.close()
             finally:
-                await engine.dispose()
+                try:
+                    await shutdown_drive_runtime()
+                finally:
+                    await engine.dispose()
 
 
 app = FastAPI(
@@ -132,11 +139,13 @@ app.add_middleware(
 app.include_router(public_router, prefix=settings.api_prefix)
 app.include_router(account_router, prefix=settings.api_prefix)
 app.include_router(gmail_callback_router, prefix=settings.api_prefix)
+app.include_router(drive_callback_router, prefix=settings.api_prefix)
 _protected = [Depends(require_user)]
 app.include_router(api_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(business_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(resume_analysis_router, prefix=settings.api_prefix, dependencies=_protected)
 app.include_router(organizer_router, prefix=settings.api_prefix, dependencies=_protected)
+app.include_router(drive_router, prefix=settings.api_prefix, dependencies=_protected)
 
 from trymypost_ai.integrations.image.image_service import get_media_dir
 

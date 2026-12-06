@@ -31,6 +31,7 @@ from trymypost_ai.infrastructure.db.models.organizer import (
     ContentPost,
     DriveMoveJob,
     OrganizerSettings,
+    PostingSlot,
 )
 
 JOB_PENDING = "pending"
@@ -46,6 +47,8 @@ UNMOVABLE_STATES = ("missing", "detached")
 class MoveConfig:
     auto_move: bool = True
     pairs: Mapping[str, FolderPair] = field(default_factory=dict)
+    # Time zone for the dated folder's name: the account's first active posting slot, if any.
+    timezone: str | None = None
 
 
 async def load_move_config(db: AsyncSession) -> MoveConfig:
@@ -57,7 +60,13 @@ async def load_move_config(db: AsyncSession) -> MoveConfig:
         for post_format in rules.FORMATS
         if (pair := pair_for(row.folders, post_format)) is not None
     }
-    return MoveConfig(bool(row.auto_move_on_posted), pairs)
+    zone = await db.scalar(
+        select(PostingSlot.timezone)
+        .where(PostingSlot.active.is_(True))
+        .order_by(PostingSlot.created_at, PostingSlot.id)
+        .limit(1)
+    )
+    return MoveConfig(bool(row.auto_move_on_posted), pairs, zone)
 
 
 def _now() -> datetime:
@@ -113,7 +122,8 @@ async def queue_move_for_status(
         if post.sync_state == "moving":
             post.sync_state = "ok"
 
-    current = post.drive_parent_id
+    # A posted file sits in a dated sub-folder: what matters is the mapped folder it belongs to.
+    current = post.drive_root_id or post.drive_parent_id
     if current == desired:
         if post.sync_state in ("moving", "move_failed"):
             post.sync_state = "ok"

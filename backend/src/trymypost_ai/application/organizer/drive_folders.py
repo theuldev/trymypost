@@ -4,15 +4,39 @@ Pure functions over the ``folders`` JSON stored in ``organizer_settings``
 (``{"short_unposted": {"id": ..., "name": ...}, ...}``). A file's *format* is decided only
 by which pair of folders it sits in, and nothing in the organizer ever moves a file outside
 the two folders of its own format.
+
+A posted video is filed into a dated sub-folder of the "posted" folder (``posted_folder_name``).
+That sub-folder still counts as "posted": ``Placement.root_id`` names the mapped folder it
+belongs to, while ``folder_id`` stays the file's real parent.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from trymypost_ai.application.organizer import rules
 
 KINDS: tuple[str, ...] = ("unposted", "posted")
+
+# Used to write the dated folder's name when the account has no posting slot to take a zone from.
+DEFAULT_TIMEZONE = "America/Sao_Paulo"
+
+
+def posted_folder_name(moment: datetime, timezone_name: str | None = None) -> str:
+    """``dd-mm-yyyy HH-mm`` of the posting moment, in the account's time zone.
+
+    Dashes instead of slashes and colons: they are awkward in a folder name (and are not
+    accepted by the Drive client's name check).
+    """
+    try:
+        zone = ZoneInfo(timezone_name or DEFAULT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo(DEFAULT_TIMEZONE)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(zone).strftime("%d-%m-%Y %H-%M")
 
 
 def folder_key(post_format: str, kind: str) -> str:
@@ -46,11 +70,20 @@ class FolderPair:
 
 @dataclass(frozen=True)
 class Placement:
-    """Where a file sits among the mapped folders."""
+    """Where a file sits among the mapped folders.
+
+    ``folder_id`` is the file's real parent; ``root_id`` is the mapped folder it belongs to when
+    that is a dated sub-folder of the "posted" folder (``None``: the parent is the mapped folder).
+    """
 
     format: str
     kind: str
     folder_id: str
+    root_id: str | None = None
+
+    @property
+    def root(self) -> str:
+        return self.root_id or self.folder_id
 
 
 @dataclass(frozen=True)
@@ -71,6 +104,17 @@ class FolderMap:
                 post_format, kind = by_id[parent]
                 return Placement(post_format, kind, parent)
         return None
+
+    def posted_roots(self) -> dict[str, str]:
+        """``{posted folder id: format}`` for the folders whose sub-folders count as posted."""
+        return {pair.posted: post_format for post_format, pair in self.pairs.items()}
+
+    def in_posted_folder(self, root_id: str, folder_id: str) -> Placement | None:
+        """The placement of a file whose parent ``folder_id`` is a sub-folder of ``root_id``."""
+        post_format = self.posted_roots().get(root_id)
+        if post_format is None:
+            return None
+        return Placement(post_format, "posted", folder_id, root_id)
 
     @property
     def listing_order(self) -> list[Placement]:
